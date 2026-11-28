@@ -314,10 +314,17 @@ destination on the flight map shows its time. Drag the bar to move it.
   BEST REWARD - on a reward screen with a choice, TwizQuest names the best one:
   a real upgrade for your class (armor you'd actually wear, higher item level
   than what you have in that slot), otherwise the one that sells for the most.
-  Space takes it; 1-9 still picks by hand.
+  The "Dialogue: next step" key takes it (1.22.1: no longer Space); 1-9 picks by hand.
   CLASS TRAINER STOP - after you ding an even level, the route gets a "Train new
   ranks" stop at your nearest class trainer on this continent, where it costs
   the least time. Visiting the trainer clears it; right-click it to put it off
   30 minutes. /tq trainer turns it on/off.
   MINIMAP LINE - a dotted line on the minimap from you toward step 1, redrawn
   as you move (uses HereBeDragons, which comes with Questie). /tq line.
+
+1.22.1
+  SPACE IS NEVER TAKEN - the keyboard dialogue no longer uses Space (it got in
+  the way of jumping). 1-9 still picks a line. The "obvious next step" (accept,
+  continue, complete, take the best reward) is now a key binding you choose:
+  Options > Keybindings > AddOns > TwizQuest > "Dialogue: next step". It is not
+  bound to anything until you pick a key. No Twiz addon binds Space.

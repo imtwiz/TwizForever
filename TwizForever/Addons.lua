@@ -25,7 +25,7 @@ NS.ADDONS = {
     },
     {
         name = "TwizQuest", slash = "QUESTROUTE", cmd = "/tq", icon = "Interface\\Icons\\INV_Misc_Map_01",
-        blurb = "Plans which quests to do and in what order for the most XP per hour, with waypoints, sell & repair stops, party sharing, log cleanup, keyboard dialogue (Space / 1-9) and flight times. Needs Questie.",
+        blurb = "Plans which quests to do and in what order for the most XP per hour, with waypoints, sell & repair stops, party sharing, log cleanup, keyboard dialogue (1-9) and flight times. Needs Questie.",
         db = function() return QuestRouteDB end,
         settings = {
             { "Update the plan automatically", function(d) return T(d.auto) end, flip("auto") },
@@ -34,7 +34,7 @@ NS.ADDONS = {
             { "Include elite quests", function(d) return T(d.elites) end, flip("elites") },
             { "Sell & repair stops", function(d) return T(d.service) end, flip("service") },
             { "Minimap button", function(d) return NotFalse(d.minimap) end, flip("minimap") },
-            { "Keyboard dialogue (Space / 1-9)", function(d) return NotFalse(d.talkKeys) end, flip("talk") },
+            { "Keyboard dialogue (1-9)", function(d) return NotFalse(d.talkKeys) end, flip("talk") },
             { "Flight timer bar", function(d) return NotFalse(d.flightBar) end, flip("flights") },
             { "Minimap line to step 1", function(d) return NotFalse(d.miniLine) end, flip("line") },
             { "Class trainer stops", function(d) return NotFalse(d.trainer) end, flip("trainer") },

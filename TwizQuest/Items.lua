@@ -3,7 +3,7 @@
 --    calls it a "special" item), it sits in a button beside the TwizQuest window and on a key
 --    (Options > Keybindings > AddOns > TwizQuest: "Use step 1's quest item").
 --  * Best reward: on a reward screen with a choice, TwizQuest names the best one - a real upgrade
---    for your class if there is one, else the one that sells for the most - and Space takes it.
+--    for your class if there is one, else the one that sells for the most - and the "Dialogue: next step" key takes it.
 local ADDON, NS = ...
 -- This client's global GetItemInfo can error ("attempt to call a nil value"); use the C_Item
 -- versions when the game has them (looked up on each call)
@@ -161,6 +161,6 @@ rewardEv:SetScript("OnEvent", function()
     C_Timer.After(0.3, function()
         local i, why = NS.BestReward()
         local link = i and GetQuestItemLink("choice", i)
-        if link then NS.Print(("best reward: %s (%s) - press Space to take it, or 1-%d to pick."):format(link, why, n)) end
+        if link then NS.Print(("best reward: %s (%s) - press %d to take it (1-%d to pick)."):format(link, why, i, n)) end
     end)
 end)

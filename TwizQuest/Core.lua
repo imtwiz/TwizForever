@@ -3,6 +3,7 @@ local ADDON, NS = ...
 TwizQuest = NS
 BINDING_HEADER_TWIZQUEST = "TwizQuest"
 BINDING_NAME_TWIZQUEST_NEXT = "Waypoint to step 1"
+BINDING_NAME_TWIZQUEST_TALKNEXT = "Dialogue: next step (accept / complete / best reward)"
 _G["BINDING_NAME_CLICK TwizQuestTargetButton:LeftButton"] = "Target step 1's mob or NPC"
 _G["BINDING_NAME_CLICK TwizQuestItemButton:LeftButton"] = "Use step 1's quest item"
 
@@ -23,7 +24,7 @@ NS.DEFAULTS = {
     partyHelp = true,  -- stay to help party members finish kills on shared quests
     partyXP   = true,  -- show XP bars for you and party members who run TwizQuest
     autoAccept = true, -- accept every quest offered (hold Shift to skip)
-    talkKeys  = true,  -- keyboard dialogue: Space = next step, 1-9 = pick a line (/tq talk)
+    talkKeys  = true,  -- keyboard dialogue: 1-9 = pick a line (/tq talk); Space is never used
     flightBar = true,  -- flight timer bar while flying (/tq flights)
     miniLine  = true,  -- dotted minimap line to step 1 (/tq line)
     trainer   = true,  -- class trainer stop after an even level (/tq trainer)

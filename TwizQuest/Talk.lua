@@ -1,10 +1,11 @@
 -- TwizQuest keyboard dialogue (1.20.0) - like DialogKey, built in.
 -- While an NPC's dialogue is open (out of combat):
---   Space  = the obvious next step: accept the quest, continue, complete it, take the reward,
---            or pick the first quest / option in a gossip menu
 --   1 - 9  = pick that line: in a gossip menu quests come first (new, then in progress), then
 --            the talk options; on a reward screen, the reward in that slot
--- Every other key works as usual. Hold Shift to type normally. /tq talk turns it on or off.
+--   "Dialogue: next step" key (Keybindings > AddOns > TwizQuest, NOT bound by default) = the
+--            obvious next step: accept, continue, complete, take the best reward, first gossip line
+-- 1.22.1: Space is never used - it's the jump key. Every other key works as usual.
+-- Hold Shift to type normally. /tq talk turns it on or off.
 local ADDON, NS = ...
 
 local open           -- which dialogue is up: "gossip", "greeting", "detail", "progress", "complete"
@@ -51,7 +52,7 @@ local function GreetingPick(n)
     return false
 end
 
--- Space: the obvious next step
+-- the obvious next step (the "Dialogue: next step" key binding)
 local function Next()
     if open == "detail" then AcceptQuest(); return true end
     if open == "progress" then
@@ -96,8 +97,7 @@ key:SetScript("OnKeyDown", function(self, k)
     if open and On() and not IsShiftKeyDown() and not InCombatLockdown()
         and not (GetCurrentKeyBoardFocus and GetCurrentKeyBoardFocus()) then
         local ok, res
-        if k == "SPACE" then ok, res = pcall(Next)
-        elseif NUM[k] then ok, res = pcall(Number, NUM[k]) end
+        if NUM[k] then ok, res = pcall(Number, NUM[k]) end
         handled = ok and res or false
     end
     -- let every other key through (movement, spells, chat...)
@@ -134,7 +134,12 @@ end)
 
 function NS.TalkCmd()
     NS.db.talkKeys = NS.db.talkKeys == false
-    NS.Print("keyboard dialogue " .. (NS.db.talkKeys and "on: Space = next step, 1-9 = pick a line (hold Shift to type normally)" or "off"))
+    NS.Print("keyboard dialogue " .. (NS.db.talkKeys and "on: 1-9 = pick a line (hold Shift to type normally); bind a key to \"Dialogue: next step\" in Keybindings > AddOns > TwizQuest" or "off"))
     Arm()
 end
+-- the "Dialogue: next step" key binding (unbound unless you pick a key)
+function TwizQuest_TalkNext()
+    if open and not InCombatLockdown() then pcall(Next) end
+end
+
 NS._talk = { Next = Next, Number = Number, SetOpen = function(v) open = v end }

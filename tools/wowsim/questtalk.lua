@@ -30,15 +30,19 @@ IsShiftKeyDown = function() return false end
 ns.db.autoAccept = false -- only the keys act here
 local keys = TwizQuestTalkKeys
 local function press(k) keys:GetScript("OnKeyDown")(keys, k) end
+local function nextKey() TwizQuest_TalkNext() end -- the "Dialogue: next step" binding (unbound by default)
 
-SIM.Fire("GOSSIP_SHOW"); press("SPACE")
-L("gossip Space: " .. tostring(did[#did]) .. "  (a finished quest to turn in comes first)")
+-- 1.22.1: Space is never taken (it's jump)
+SIM.Fire("GOSSIP_SHOW"); press("SPACE"); assert(#did == 0, "Space does nothing")
+L("Space passed through (jump)")
+nextKey()
+L("gossip next-step key: " .. tostring(did[#did]) .. "  (a finished quest to turn in comes first)")
 assert(did[#did] == "active 400")
 press("1"); press("3"); press("W")
 L("gossip 1 / 3 / W: " .. did[#did - 1] .. ", " .. did[#did] .. ", W passed through")
 assert(did[#did - 1] == "available 501" and did[#did] == "option 77")
-SIM.Fire("QUEST_DETAIL"); press("SPACE"); L("quest text Space: " .. did[#did]); assert(did[#did] == "accept" or did[#did - 1] == "accept")
-SIM.Fire("QUEST_PROGRESS"); press("SPACE"); L("turn-in Space: " .. did[#did]); assert(did[#did] == "complete")
+SIM.Fire("QUEST_DETAIL"); press("SPACE"); nextKey(); L("quest text next-step key: " .. did[#did]); assert(did[#did] == "accept" or did[#did - 1] == "accept")
+SIM.Fire("QUEST_PROGRESS"); nextKey(); L("turn-in next-step key: " .. did[#did]); assert(did[#did] == "complete")
 -- 1.21.0: Space takes the best reward: a real upgrade for a druid (leather), else the best seller
 UnitClass = function() return "druid", "DRUID" end
 UnitLevel = function() return 25 end
@@ -53,8 +57,8 @@ GetItemInfo = function(x)
   return realGII2 and realGII2(x)
 end
 GetInventoryItemLink = function(u, slot) return slot == 5 and "item:4000" or nil end
-choices = 3; SIM.Fire("QUEST_COMPLETE"); local n0 = #did; press("SPACE")
-L("reward screen: Space -> " .. did[#did] .. "  (Leather Vest: the upgrade a druid can wear)")
+choices = 3; SIM.Fire("QUEST_COMPLETE"); local n0 = #did; press("SPACE"); assert(#did == n0, "Space never takes a reward"); nextKey()
+L("reward screen: next-step key -> " .. did[#did] .. "  (Leather Vest: the upgrade a druid can wear)")
 assert(did[#did] == "reward 2")
 GetInventoryItemLink = function() return nil end
 rewards = { "item:5001", "item:5003" }; choices = 2
@@ -63,8 +67,8 @@ local best, why = ns.BestReward()
 L("no upgrade: best = " .. tostring(best) .. " (" .. tostring(why) .. ")")
 assert(best == 2 and why == "sells best")
 press("2"); assert(did[#did] == "reward 2")
-SIM.Fire("QUEST_FINISHED"); local n1 = #did; press("SPACE"); assert(#did == n1, "closed: keys do nothing")
-ns.db.talkKeys = false; SIM.Fire("GOSSIP_SHOW"); press("SPACE"); assert(#did == n1, "/tq talk off")
+SIM.Fire("QUEST_FINISHED"); local n1 = #did; press("1"); nextKey(); assert(#did == n1, "closed: keys do nothing")
+ns.db.talkKeys = false; SIM.Fire("GOSSIP_SHOW"); press("1"); assert(#did == n1, "/tq talk off")
 ns.db.talkKeys = true
 L("closed / turned off: keys pass through")
 
