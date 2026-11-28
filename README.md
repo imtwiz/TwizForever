@@ -18,7 +18,7 @@ Custom addons for World of Warcraft: Forever (interface 16001), written by Alan 
 | **TwizInterrupt** | Interrupts for every class: one key casts your interrupt (Kick, Pummel, Counterspell, Earth Shock, Bash...) on the enemy under the mouse or your target, and a big alert with a sound shows the moment your target or a nearby enemy starts a cast you can interrupt. The rogue / warrior / hunter / mage attack keys fire the interrupt too, in a fight. | 1.2.1 |
 | **TwizOpen** | Opens chests, boxes, gifts, clams and other containers in your bags automatically - never in combat, while looting, or at a vendor/bank/mail/trade/AH. | 1.0.1 |
 | **TwizErrors** | Quiets the game's spoken errors ("Not enough mana", "Not enough energy", "I can't do that yet"...); `/terr text` also hides the matching red error text. Off puts your old setting back. Also catches every addon's Lua errors in a copyable window (`/terr bugs`) - no BugSack needed. | 1.1.0 |
-| **TwizTranslate** | Type in English and your chat goes out in Spanish (say, party, guild, whispers, trade...); Spanish chat from others gets an English line under it. Built-in dictionary and grammar - no internet needed. `/tt add` your own fixes, start a line with `!` to send it as typed. | 1.0.0 |
+| **TwizTranslate** | Type in English and your chat goes out in Spanish (say, party, guild, whispers, trade...); Spanish chat from others gets an English line under it. Built-in dictionary and grammar - no internet needed. `/tt add` your own fixes, start a line with `!` to send it as typed. | 1.0.1 |
 
 ## Install
 

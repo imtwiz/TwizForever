@@ -1,4 +1,4 @@
-TwizTranslate 1.0.0 - type in English, chat in Spanish
+TwizTranslate 1.0.1 - type in English, chat in Spanish
 =====================================================
 
 Type in English like you always do. Your message goes out in Spanish.
