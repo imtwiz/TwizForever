@@ -1,0 +1,11 @@
+## Interface: 16001
+## Title: TwizTranslate
+## Notes: Type in English, your chat goes out in Spanish. Spanish chat from other players gets an English line under it. Works offline inside the game (built-in dictionary + grammar). Start a line with ! to send it as typed. /tt
+## Author: Alan Sherbourne
+## Version: 1.0.0
+## SavedVariables: TwizTranslateDB
+## IconTexture: Interface\Icons\INV_Misc_Book_09
+
+Dict.lua
+Translate.lua
+TwizTranslate.lua

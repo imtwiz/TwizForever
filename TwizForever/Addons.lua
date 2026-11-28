@@ -169,6 +169,17 @@ NS.ADDONS = {
         actions = { { "Test alert", "test" }, { "Move alert", "unlock" }, { "Lock alert", "lock" }, { "Status", "status" } },
     },
     {
+        name = "TwizTranslate", slash = "TWIZTRANSLATE", cmd = "/tt", icon = "Interface\\Icons\\INV_Misc_Book_09",
+        blurb = "Type in English and your chat goes out in Spanish; Spanish chat from others gets an English line under it. Built-in dictionary and grammar (no internet in the game). Start a line with ! to send it as typed.",
+        db = function() return TwizTranslateDB end,
+        settings = {
+            { "Translate what you type into Spanish", function(d) return NotFalse(d.enabled) end, function(on) return on and "on" or "off" end },
+            { "English line under Spanish chat", function(d) return NotFalse(d.incoming) end, flip("in") },
+            { "Show what you typed next to your line", function(d) return NotFalse(d.showOriginal) end, flip("orig") },
+        },
+        actions = { { "Status", "status" }, { "Help", "help" }, { "My phrases", "list" } },
+    },
+    {
         name = "TwizErrors", slash = "TWIZERRORS", cmd = "/terr", icon = "Interface\\Icons\\Spell_Holy_Silence",
         blurb = "Quiets the spoken errors (\"Not enough mana\", \"I can't do that yet\"...), can hide the matching red text, and catches every addon's Lua errors in a copyable window (no BugSack needed).",
         db = function() return TwizErrorsDB end,
