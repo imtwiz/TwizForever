@@ -39,7 +39,7 @@ NS.ADDONS = {
             { "Minimap line to step 1", function(d) return NotFalse(d.miniLine) end, flip("line") },
             { "Class trainer stops", function(d) return NotFalse(d.trainer) end, flip("trainer") },
         },
-        actions = { { "Open", "" }, { "Share missing", "share" }, { "Share this zone", "sharezone" }, { "Clean up log", "cleanup" }, { "Flight times", "flights list" }, { "Hearth info", "hearth" } },
+        actions = { { "Open", "" }, { "Share missing", "share" }, { "Share this zone", "sharezone" }, { "Clean up log", "cleanup" }, { "Drop unfinished (keep dungeon)", "dropunfinished" }, { "Drop unfinished dungeon quests", "dropdungeons" }, { "Flight times", "flights list" }, { "Hearth info", "hearth" } },
     },
     {
         name = "TwizCraft", slash = "CRAFTROUTE", cmd = "/tc", icon = "Interface\\Icons\\Trade_BlackSmithing",

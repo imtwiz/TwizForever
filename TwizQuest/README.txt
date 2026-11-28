@@ -1,5 +1,15 @@
 TwizQuest 1.4.0 - which quests to do, in what order, for the most XP/hour
 
+NEW IN 1.22.0
+  - Drop unfinished quests: "more" menu > "Drop unfinished quests", or
+    /tq dropunfinished. Abandons every quest that isn't complete yet, but
+    keeps dungeon/raid quests (and class quests - some can't be picked up
+    again). Quests ready to turn in are never touched.
+  - Drop unfinished dungeon quests only: "more" menu, or /tq dropdungeons.
+    Abandons the dungeon/raid quests that aren't complete yet; finished
+    ones stay for turning in.
+  - Both ask first, and both refuse while you're synced with your party.
+
 NEW IN 1.21.4
   - Questie and TomTom are both required again: the game won't load
     TwizQuest unless both are installed and enabled.

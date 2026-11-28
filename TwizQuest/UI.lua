@@ -519,6 +519,8 @@ local function Build()
             { "Share this zone's quests (or this dungeon's)", function() NS.ShareZoneCmd() end, nil, not IsInGroup() },
             { synced and "Drop All (off while synced)" or "Drop All", function() frame.dropAll:Click() end, nil, synced },
             { "Drop All incl. dungeon/class", function() NS.DropAllCmd(true) end, nil, synced },
+            { "Drop unfinished quests (keeps dungeon/class)", function() NS.DropAllCmd("incomplete") end, nil, synced },
+            { "Drop unfinished dungeon quests only", function() NS.DropAllCmd("dungeon") end, nil, synced },
             { "Party: " .. (NS.db.party and "sync on" or "sync off"), function() SlashCmdList.QUESTROUTE(NS.db.party and "party off" or "party on") end },
             { "Auto-accept: " .. (NS.db.autoAccept and "on" or "off"), function() SlashCmdList.QUESTROUTE("accept") end },
             { "Keyboard dialogue: " .. (NS.db.talkKeys ~= false and "on" or "off"), function() SlashCmdList.QUESTROUTE("talk") end },
@@ -991,66 +993,100 @@ NS.IsClassQuest = IsClassQuest
 -- quests Drop All keeps unless you shift-click: dungeon, raid and class quests
 local function IsKeptQuest(id) return IsDungeonQuest(id) or IsClassQuest(id) end
 
--- the quests Drop All would remove: everything, or everything but dungeon/raid/class quests
-local function DropList(withDungeons)
+-- the quests a drop would remove. mode:
+--   "all"        everything but dungeon/raid/class quests (Drop All)
+--   "everything" every quest (shift-click Drop All)
+--   "incomplete" quests that aren't complete yet, except dungeon/raid quests (1.22.0; class
+--                quests are kept too - some can't be picked up again)
+--   "dungeon"    dungeon/raid quests that aren't complete yet (1.22.0; finished ones are kept
+--                for turning in)
+-- returns ids, kept (how many matching quests were left alone), done (complete ones in ids)
+local function IsDone(id) return C_QuestLog.IsComplete and C_QuestLog.IsComplete(id) and true or false end
+local function DropList(mode)
+    if mode == true then mode = "everything" elseif not mode then mode = "all" end
     local ids, kept, done = {}, 0, 0
     for i = 1, (C_QuestLog.GetNumQuestLogEntries() or 0) do
         local info = C_QuestLog.GetInfo(i)
         local id = info and NS.safe(info.questID)
         if id and id > 0 and not NS.safe(info.isHeader) then
-            if not withDungeons and IsKeptQuest(id) then
-                kept = kept + 1
-            else
+            local drop
+            if mode == "everything" then drop = true
+            elseif mode == "all" then drop = not IsKeptQuest(id)
+            elseif mode == "incomplete" then drop = not IsDone(id) and not IsKeptQuest(id)
+            elseif mode == "dungeon" then drop = IsDungeonQuest(id) and not IsDone(id) end
+            if drop then
                 ids[#ids + 1] = id
-                if C_QuestLog.IsComplete and C_QuestLog.IsComplete(id) then done = done + 1 end
+                if IsDone(id) then done = done + 1 end
+            elseif mode == "all" or (mode == "incomplete" and not IsDone(id))
+                or (mode == "dungeon" and IsDungeonQuest(id)) then
+                kept = kept + 1
             end
         end
     end
-    return ids, kept, done
+    return ids, kept, done, mode
 end
+
+local KEPT = {
+    all = "dungeon/class quest%s (shift-click Drop All to drop those too)",
+    incomplete = "unfinished dungeon/class quest%s",
+    dungeon = "finished dungeon quest%s, ready to turn in",
+}
 
 StaticPopupDialogs.TWIZQUEST_ABANDON_ALL = {
     text = "Abandon %d quests?%s\n\nThis can't be undone.",
     button1 = YES or "Yes", button2 = NO or "No", timeout = 0, hideOnEscape = true, preferredIndex = 3,
     showAlert = true,
-    OnAccept = function(_, withDungeons)
+    OnAccept = function(_, mode)
         if NS.KeepAllQuests and NS.KeepAllQuests() then
             NS.Print("you're synced with your party - TwizQuest never removes quests while synced.")
             return
         end
-        local ids, kept = DropList(withDungeons)
+        local ids, kept, _, m = DropList(mode)
         for _, id in ipairs(ids) do
             pcall(C_QuestLog.SetSelectedQuest, id)
             pcall(C_QuestLog.SetAbandonQuest)
             pcall(C_QuestLog.AbandonQuest)
         end
         NS.Print(("abandoned %d quest(s)%s."):format(#ids,
-            kept > 0 and (", kept %d dungeon/class quest%s (shift-click Drop All to drop those too)"):format(kept, kept == 1 and "" or "s") or ""))
+            (kept > 0 and KEPT[m]) and (", kept %d " .. KEPT[m]):format(kept, kept == 1 and "" or "s") or ""))
         NS.cache = nil
         NS.Replan()
     end,
 }
 
--- Drop All keeps dungeon, raid and class quests; shift-click drops those too
-function NS.DropAllCmd(withDungeons)
+-- Drop All keeps dungeon, raid and class quests; shift-click drops those too.
+-- mode: nil (shift decides), true/"everything", "all", "incomplete", "dungeon"
+function NS.DropAllCmd(mode)
     if NS.KeepAllQuests and NS.KeepAllQuests() then
         NS.Print("you're synced with your party - TwizQuest never removes quests while synced. Leave the group or /tq party off first.")
         return
     end
-    if withDungeons == nil then withDungeons = IsShiftKeyDown() end
-    local ids, kept, done = DropList(withDungeons)
+    if mode == nil then mode = IsShiftKeyDown() end
+    local ids, kept, done, m = DropList(mode)
     if #ids == 0 then
-        NS.Print(kept > 0 and ("only dungeon/class quests left (%d) - shift-click Drop All to drop them."):format(kept)
-            or "your quest log is already empty.")
+        local empty = {
+            all = kept > 0 and ("only dungeon/class quests left (%d) - shift-click Drop All to drop them."):format(kept) or "your quest log is already empty.",
+            everything = "your quest log is already empty.",
+            incomplete = "no unfinished quests to drop (dungeon and class quests are kept).",
+            dungeon = "no unfinished dungeon quests in your log.",
+        }
+        NS.Print(empty[m])
         return
     end
     local notes = ""
-    if withDungeons then notes = notes .. "\n|cffff9933Including dungeon and class quests.|r"
-    elseif kept > 0 then notes = notes .. ("\nKeeping %d dungeon/class quest%s."):format(kept, kept == 1 and "" or "s") end
+    if m == "everything" then notes = notes .. "\n|cffff9933Including dungeon and class quests.|r"
+    elseif m == "incomplete" then notes = notes .. "\nOnly quests that aren't complete yet."
+    elseif m == "dungeon" then notes = notes .. "\n|cffff9933Only unfinished dungeon and raid quests.|r" end
+    if kept > 0 and KEPT[m] and m ~= "all" then
+        notes = notes .. ("\nKeeping %d " .. KEPT[m]:gsub(" %(.*%)", "") .. "."):format(kept, kept == 1 and "" or "s")
+    elseif kept > 0 and m == "all" then
+        notes = notes .. ("\nKeeping %d dungeon/class quest%s."):format(kept, kept == 1 and "" or "s")
+    end
     if done > 0 then notes = notes .. ("\n|cffff5555%d of them are complete and ready to turn in!|r"):format(done) end
     local dialog = StaticPopup_Show("TWIZQUEST_ABANDON_ALL", #ids, notes)
-    if dialog then dialog.data = withDungeons end
+    if dialog then dialog.data = m end
 end
+NS.DropList = DropList
 
 local function Help()
     NS.Print("commands:")
@@ -1083,6 +1119,8 @@ local function Help()
     print("  /tq sharezone    - offer your quests for the zone you're in (inside a dungeon: only that dungeon's)")
     print("  /tq dropall      - abandon every quest except dungeon and class quests, asks first (Drop All button)")
     print("  /tq dropall dungeons - same, including dungeon and class quests (shift-click Drop All)")
+    print("  /tq dropunfinished - abandon quests that aren't complete yet, keeping dungeon/raid and class quests")
+    print("  /tq dropdungeons - abandon only dungeon/raid quests that aren't complete yet")
     print("  /tq service      - sell & repair stop when bags are nearly full / gear is breaking (now " .. (NS.db.service and "on" or "off") .. ")")
     print("  Key bindings (Options > Keybindings > AddOns > TwizQuest): target step 1's mob/NPC, waypoint to step 1")
 end
@@ -1160,6 +1198,10 @@ SlashCmdList.QUESTROUTE = function(msg)
         NS.ShareZoneCmd(); return
     elseif cmd == "dropall" then
         NS.DropAllCmd((rest or ""):lower() == "dungeons" or nil); return
+    elseif cmd == "dropunfinished" or cmd == "dropincomplete" then
+        NS.DropAllCmd("incomplete"); return
+    elseif cmd == "dropdungeons" or cmd == "dropdungeon" then
+        NS.DropAllCmd("dungeon"); return
     elseif cmd == "party" then
         local arg = (rest or ""):lower()
         if arg == "off" or arg == "on" then
