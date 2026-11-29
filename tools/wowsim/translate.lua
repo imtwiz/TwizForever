@@ -1,4 +1,4 @@
--- TwizTranslate: what you type goes out in Spanish, Spanish chat gets an English line
+-- TwizTranslate: what you type goes out in Spanish/French/German/Chinese, foreign chat gets an English line
 local L = function(s) SIM.log[#SIM.log + 1] = s end
 local sent = {}
 SendChatMessage = function(msg, chatType, lang, target) sent[#sent + 1] = { msg = msg, ct = chatType } end
@@ -8,8 +8,12 @@ local filters = {}
 ChatFrame_AddMessageEventFilter = function(e, f) filters[e] = f end
 seterrorhandler = seterrorhandler or function() end
 geterrorhandler = geterrorhandler or function() return function(e) SIM.errors[#SIM.errors + 1] = tostring(e) end end
+TwizTranslateDB = { custom = { ["need a tank"] = "falta tanque" } } -- a 1.0 save: Spanish fixes stored flat
 SIM.LoadAddon(REPO .. "/TwizTranslate", "TwizTranslate")
 SIM.Fire("ADDON_LOADED", "TwizTranslate")
+SIM.Fire("PLAYER_LOGIN")
+assert(TwizTranslateDB.custom.es and TwizTranslateDB.custom.es["need a tank"] == "falta tanque", "old fixes moved under custom.es")
+assert(TwizTranslateDB.custom["need a tank"] == nil)
 assert(TwizTranslateDB and TwizTranslateDB.enabled, "on by default")
 
 local function say(msg, ct) sent = {}; SendChatMessage(msg, ct or "SAY"); return sent end
@@ -69,14 +73,58 @@ s = say("thanks for the group", "PARTY")
 local _, echo = filters.CHAT_MSG_PARTY(nil, "CHAT_MSG_PARTY", s[1].msg, "Twiz")
 L("echo: " .. tostring(echo))
 assert(echo and echo:find("thanks for the group", 1, true))
--- custom phrase wins
+-- 1.1.0: pick the language
+assert(TwizTranslateLangButton, "language button on the chat window")
+L("button: " .. tostring(TwizTranslateLangButton.text:GetText()))
+SlashCmdList.TWIZTRANSLATE("lang fr")
+assert(TwizTranslateDB.lang == "fr")
+s = say("can you help me with this quest?", "PARTY")
+L("french: " .. s[1].msg)
+assert(s[1].msg == "tu peux m'aider avec cette quête?")
+SlashCmdList.TWIZTRANSLATE("lang de")
+s = say("can you help me with this quest?", "PARTY")
+L("german: " .. s[1].msg)
+assert(s[1].msg == "kannst du mir mit dieser Quest helfen?")
+SlashCmdList.TWIZTRANSLATE("lang zh")
+s = say("where is the auction house?", "PARTY")
+L("chinese: " .. s[1].msg)
+assert(s[1].msg == "拍卖行在哪里？")
+-- the button: menu picks a language, right-click turns it off/on
+TwizTranslateLangButton:GetScript("OnClick")(TwizTranslateLangButton, "LeftButton")
+assert(TwizTranslateLangMenu and TwizTranslateLangMenu:IsShown(), "menu opens")
+TwizTranslateLangButton:GetScript("OnClick")(TwizTranslateLangButton, "RightButton")
+assert(TwizTranslateDB.enabled == false, "right-click: off")
+s = say("thanks")
+assert(s[1].msg == "thanks")
+TwizTranslateLangButton:GetScript("OnClick")(TwizTranslateLangButton, "RightButton")
+assert(TwizTranslateDB.enabled == true)
+SlashCmdList.TWIZTRANSLATE("lang off")
+assert(TwizTranslateDB.enabled == false)
+SlashCmdList.TWIZTRANSLATE("spanish")
+assert(TwizTranslateDB.enabled and TwizTranslateDB.lang == "es")
+-- incoming: French / German / Chinese get an English line too
+local _, outFr = f(nil, "CHAT_MSG_SAY", "salut, quelqu'un veut grouper pour le donjon ?", "Pierre")
+L("incoming fr: " .. tostring(outFr))
+assert(outFr and outFr:find("anyone want to group", 1, true))
+local _, outDe = f(nil, "CHAT_MSG_SAY", "ich brauche einen Heiler", "Hans")
+assert(outDe and outDe:find("I need a healer", 1, true))
+local _, outZh = f(nil, "CHAT_MSG_SAY", "谢谢组队", "Li")
+assert(outZh and outZh:find("thanks for the group", 1, true))
+-- a French line isn't translated again when you're set to Spanish
+s = say("merci pour le groupe")
+assert(s[1].msg == "merci pour le groupe")
+-- Chinese lines over 255 bytes split between characters
+local zh = TwizTranslate.splitChat(("谢谢组队"):rep(30), 255)
+for _, p in ipairs(zh) do assert(#p <= 255 and #p % 3 == 0, "whole characters") end
+-- custom phrase wins (for the current language)
 SlashCmdList.TWIZTRANSLATE("add good morning guys = buenos días cracks")
 s = say("good morning guys!")
 L("custom: " .. s[1].msg)
 assert(s[1].msg == "¡buenos días cracks!")
 SlashCmdList.TWIZTRANSLATE("del good morning guys")
 SlashCmdList.TWIZTRANSLATE("test i am out of mana")
-SlashCmdList.TWIZTRANSLATE("es dónde está el buzón")
+SlashCmdList.TWIZTRANSLATE("en dónde está el buzón")
+SlashCmdList.TWIZTRANSLATE("test de where is the inn")
 SlashCmdList.TWIZTRANSLATE("status")
 SlashCmdList.TWIZTRANSLATE("help")
 -- a pile of everyday lines must translate without errors
@@ -85,8 +133,10 @@ local lines = { "lfg deadmines", "I'm level 20, anyone want to group?", "brb", "
     "What's up guys? Need 1 more dps for SFK", "my bags are full lol", "can someone summon me?", "i'm sorry, my bad",
     "Selling [Thing] cheap, whisper me", "we wiped :(", "u ready?", "is it far from here", "", "?", "...", "123",
     "I've got 2 quests to turn in at the inn", "They're not here yet", "Could you open trade please" }
-for _, l in ipairs(lines) do
-    local r = TwizTranslate.T.ToSpanish(l)
-    assert(type(r) == "string", "translated: " .. l)
+for _, code in ipairs({ "es", "fr", "de", "zh" }) do
+    for _, l in ipairs(lines) do
+        local r = TwizTranslate.T.To(l, code)
+        assert(type(r) == "string", code .. " translated: " .. l)
+    end
 end
 L("everyday lines ok")

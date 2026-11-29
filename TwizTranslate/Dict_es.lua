@@ -1,11 +1,13 @@
--- TwizTranslate word lists: English <-> Spanish, tuned for WoW chat.
+-- TwizTranslate Spanish pack: English <-> Spanish, tuned for WoW chat.
 -- Plain text tables so they're easy to grow. Underscores in Spanish become spaces.
 -- Add your own fixes in game with  /tt add english words = palabras en español
 local _, NS = ...
-NS.D = {}
+NS.PACKS = NS.PACKS or {}
+local P = {}
+NS.PACKS.es = P
 
 -- Whole phrases, matched first (longest wins). english = spanish
-NS.D.phrases = [[
+P.phrases = [[
 thank you very much = muchas gracias
 thank you so much = muchas gracias
 thanks a lot = muchas gracias
@@ -360,7 +362,7 @@ mats = materiales
 ]]
 
 -- Nouns: english spanish gender [plural]. Plurals made automatically unless given.
-NS.D.nouns = [[
+P.nouns = [[
 sword espada f
 axe hacha f
 mace maza f
@@ -747,7 +749,7 @@ sorry perdón m
 ]]
 
 -- Adjectives: english spanish [pre] (pre = goes before the noun). Spanish is the masculine form.
-NS.D.adjs = [[
+P.adjs = [[
 good bueno pre
 bad malo pre
 great genial
@@ -930,7 +932,7 @@ naked desnudo
 ]]
 
 -- Verbs: english spanish [past] [participle] (English irregular forms; regular ones are worked out).
-NS.D.verbs = [[
+P.verbs = [[
 be ser was been
 have tener had had
 do hacer did done
@@ -1164,7 +1166,7 @@ lag ir_con_lag
 ]]
 
 -- Single words that just swap (pronouns, prepositions, adverbs...). english spanish
-NS.D.words = [[
+P.words = [[
 and y
 or o
 but pero
@@ -1327,13 +1329,9 @@ anyway de_todos_modos
 ]]
 
 -- English irregular plurals that aren't just "+s"
-NS.D.plurals = { men = "man", women = "woman", children = "child", feet = "foot", teeth = "tooth",
-    mice = "mouse", geese = "goose", people = "people", knives = "knife", wolves = "wolf",
-    elves = "elf", dwarves = "dwarf", staves = "staff", lives = "life", leaves = "leaf",
-    thieves = "thief", halves = "half", shelves = "shelf", sheep = "sheep", fish = "fish" }
 
 -- Spanish verbs that don't follow the rules. pres/pret = yo, tú, él, nosotros, ellos
-NS.D.irregular = {
+P.irregular = {
     ser = { pres = "soy,eres,es,somos,son", pret = "fui,fuiste,fue,fuimos,fueron", imperf = "era,eras,era,éramos,eran", imp = "sé", subj = "seas", pp = "sido", ger = "siendo" },
     estar = { pres = "estoy,estás,está,estamos,están", pret = "estuve,estuviste,estuvo,estuvimos,estuvieron", imperf = "estaba,estabas,estaba,estábamos,estaban", imp = "está", subj = "estés" },
     ir = { pres = "voy,vas,va,vamos,van", pret = "fui,fuiste,fue,fuimos,fueron", imp = "ve", subj = "vayas", ger = "yendo" },
@@ -1379,7 +1377,7 @@ NS.D.irregular = {
 }
 
 -- Spanish chat -> English, for the gloss under other players' messages (checked before anything else)
-NS.D.rev = [[
+P.rev = [[
 hola = hi
 buenas = hi
 buenos días = good morning
