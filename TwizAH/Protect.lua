@@ -4,6 +4,7 @@
 --   * materials your profitable crafts need (Craft tab: Craft / Buy & craft)
 --   * TwizCraft's current leveling plan (what you have and what you're buying)
 --   * TwizChef's recipe ingredients
+--   * ammo and class reagents (2.5.0) - never sold to a vendor or posted on the AH
 -- (Quest items, profession tools and /dw exclude are handled elsewhere and still apply.)
 local ADDON, ns = ...
 
@@ -20,6 +21,32 @@ end
 
 local function CharKey()
     return (UnitName("player") or "?") .. "-" .. (GetRealmName() or "?")
+end
+
+-- 2.5.0: ammo and class reagents are your supplies, not loot: never vendored, never posted.
+-- Class reagents: the game's "Reagent" item class plus the ones filed elsewhere.
+local CLASS_REAGENTS = {
+    [6265] = true,  -- Soul Shard
+    [5565] = true, [16583] = true,                                   -- Infernal Stone, Demonic Figurine
+    [17031] = true, [17032] = true, [17020] = true,                  -- Runes of Teleportation / Portals, Arcane Powder
+    [17056] = true, [17028] = true, [17029] = true,                  -- Light Feather, Holy / Sacred Candle
+    [17033] = true, [21177] = true,                                  -- Symbol of Divinity, Symbol of Kings
+    [17030] = true, [17057] = true, [17058] = true,                  -- Ankh, Shiny Fish Scales, Fish Oil
+    [17034] = true, [17035] = true, [17036] = true, [17037] = true, [17038] = true, -- rebirth seeds
+    [17021] = true, [17026] = true, [22148] = true,                  -- Wild Berries, Wild Thornroot, Wild Quillvine
+    [5140] = true, [5530] = true,                                    -- Flash Powder, Blinding Powder
+    [2928] = true, [8924] = true, [2930] = true, [8923] = true, [5173] = true, -- poison reagents
+}
+local CLASS_REAGENT, CLASS_PROJECTILE = 5, 6
+function ns.KeepSupply(itemID)
+    if not itemID or (ns.S and ns.S.keepSupplies == false) then return nil end
+    if CLASS_REAGENTS[itemID] then return "class reagent" end
+    local classID
+    if C_Item and C_Item.GetItemInfoInstant then classID = select(6, C_Item.GetItemInfoInstant(itemID))
+    elseif GetItemInfoInstant then classID = select(6, GetItemInfoInstant(itemID)) end
+    if classID == CLASS_PROJECTILE then return "ammo" end
+    if classID == CLASS_REAGENT then return "class reagent" end
+    return nil
 end
 
 -- Built fresh for each merchant visit (cheap enough, and always current)

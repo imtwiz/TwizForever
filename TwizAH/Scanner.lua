@@ -35,7 +35,8 @@ local function CollectBags()
         for slot = 1, slots do
             local info = C_Container.GetContainerItemInfo(bag, slot)
             if info and info.itemID and not info.isBound and not ns.IsUserExcluded(info.itemID)
-                and not keepTools[bag .. ":" .. slot] and not ns.QuestNeeds(info.itemID) then
+                and not keepTools[bag .. ":" .. slot] and not ns.QuestNeeds(info.itemID)
+                and not (ns.KeepSupply and ns.KeepSupply(info.itemID)) then -- 2.5.0: ammo / class reagents stay
                 local loc = ItemLocation:CreateFromBagAndSlot(bag, slot)
                 if loc and loc:IsValid() and SafeCall(C_AuctionHouse.IsSellItemValid, loc, false) then
                     local status = SafeCall(C_AuctionHouse.GetItemCommodityStatus, loc)
@@ -781,6 +782,7 @@ function ns.AutoVendor()
                     if sell then
                         -- would sell it - unless something you're doing needs it
                         local why = ns.QuestNeeds(info.itemID) or protected[info.itemID]
+                            or (ns.KeepSupply and ns.KeepSupply(info.itemID))
                         if why then
                             if not keptSeen[info.itemID] then
                                 keptSeen[info.itemID] = true

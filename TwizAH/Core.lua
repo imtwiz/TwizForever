@@ -30,6 +30,7 @@ ns.DEFAULTS = {
     quickOnly        = false,          -- Deals tab: only quick flips
     autoScanBags     = true,           -- scan your bags automatically when the AH opens
     autoVendor       = true,           -- sell to merchants anything a vendor pays more for than the AH
+    keepSupplies     = true,           -- 2.5.0: never vendor or post ammo and class reagents
     autoFullScan     = true,           -- full AH scan when you open the AH, and every 15 min while it's open
     freshMinutes     = 30,             -- auto-vendor only trusts AH prices this recent
     tooltip          = true,
@@ -589,6 +590,7 @@ local HELP = {
     "/dw auctions - your auctions and undercuts; /dw cancel - cancel next undercut (bindable)",
     "/dw mail - collect gold and items from AH mail (mailbox open)",
     "/dw autovendor on|off - auto-sell items a vendor pays more for (hold Shift at the merchant to skip once)",
+    "/dw supplies on|off - never vendor or post ammo and class reagents (default on)",
     "/dw smelt - smelt your ore into bars, or sell the ore? (also the Smelt tab)",
     "/dw craft - craft with your materials or sell them? plus buy-and-craft profits (Craft tab)",
     "/dw size - reset the window size (drag the bottom-right corner to resize; right-click it to reset too)",
@@ -697,6 +699,9 @@ SlashCmdList.DEPOSITWISE = function(msg)
         if ns.UpdateWheelPost then ns.UpdateWheelPost() end
     elseif cmd == "autovendor" then
         S.autoVendor = rest:lower() ~= "off"; ns.Print("auto-vendor " .. (S.autoVendor and "on" or "off"))
+    elseif cmd == "supplies" then
+        S.keepSupplies = rest:lower() ~= "off"
+        ns.Print("keep ammo and class reagents " .. (S.keepSupplies and "on: never vendored or posted" or "off"))
     elseif cmd == "tooltip" then
         S.tooltip = rest:lower() ~= "off"; ns.Print("tooltip " .. (S.tooltip and "on" or "off"))
     elseif cmd == "size" or cmd == "scale" then

@@ -238,6 +238,10 @@ WHAT'S NEW IN 2.2
   - Auto-vendor never sells: anything you bought in the last 2 hours,
     materials for profitable crafts, TwizCraft's current plan, or TwizChef
     ingredients (on top of quest items, tools and /dw exclude).
+  - 2.5.0: ammo and class reagents (Soul Shards, Arcane Powder, runes,
+    candles, Symbols, Ankhs, druid seeds/berries, rogue powders and poison
+    reagents, anything the game files as a Reagent) are never auto-vendored
+    and never suggested for posting. /dw supplies off turns that off.
   - Low Bids show when each auction ends; ones ending soonest come first.
   - Deals tab explains an empty list when a filter is hiding everything.
   - Faster and lighter: redraws are batched, the Craft list is cached, and
@@ -307,6 +311,7 @@ SETTINGS (slash commands)
   /dw threshold 60         Deals: % of median that counts as underpriced
   /dw autoscan on|off      scan bags automatically when the AH opens
   /dw autovendor on|off    auto-sell to merchants when the vendor pays more
+  /dw supplies on|off      never vendor or post ammo and class reagents (default on)
   /dw minprofit 10s        hide deals making less
   /dw minroi 10            hide deals returning less than 10%
   /dw tooltip on|off
