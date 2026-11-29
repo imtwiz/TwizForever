@@ -8,6 +8,7 @@ local P = {}
 NS.PACKS.ru = P
 
 P.phrases = [[
+never = никогда
 thank you very much = большое спасибо
 thank you so much = огромное спасибо
 thanks a lot = большое спасибо
@@ -1026,6 +1027,8 @@ level качаться/прокачаться
 ]]
 
 P.words = [[
+this это
+ever когда-нибудь
 and и
 or или
 but но
@@ -1082,7 +1085,7 @@ already уже
 yet ещё
 again снова
 always всегда
-never никогда
+never никогда_не
 sometimes иногда
 often часто
 usually обычно

@@ -1,8 +1,8 @@
 ## Interface: 16001
 ## Title: TwizTranslate
-## Notes: Type in English, your chat goes out in Spanish, French, German, Chinese, Portuguese or Russian - pick the language with the button on the chat window. Foreign chat from other players gets an English line. Works offline inside the game (built-in dictionaries + grammar). Start a line with ! to send it as typed. /tt
+## Notes: Type in English, your chat goes out in Spanish, French, German, Chinese, Portuguese, Russian, Swedish, Japanese or Korean - pick the language with the button on the chat window. Foreign chat from other players gets an English line. Works offline inside the game (built-in dictionaries + grammar). Start a line with ! to send it as typed. /tt
 ## Author: Alan Sherbourne
-## Version: 1.2.0
+## Version: 1.3.0
 ## SavedVariables: TwizTranslateDB
 ## IconTexture: Interface\Icons\INV_Misc_Book_09
 
@@ -20,5 +20,12 @@ Dict_pt.lua
 Lang_pt.lua
 Dict_ru.lua
 Lang_ru.lua
+Dict_sv.lua
+Lang_sv.lua
+SOV.lua
+Dict_ja.lua
+Lang_ja.lua
+Dict_ko.lua
+Lang_ko.lua
 Engine.lua
 TwizTranslate.lua

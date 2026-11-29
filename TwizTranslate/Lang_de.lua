@@ -237,3 +237,4 @@ brauchen heiler tank dungeon instanz quest bitte kann kannst können will willst
 ihre leute jemand niemand alle alles nichts etwas oder aber weil wenn dass gleich sofort kurz moment lol xd]]
 L.notMarkers = { die = true, was = true, so = true, man = true, an = true, also = true, hat = true, war = true, bin = true, mit = false }
 L.accents = { "ä", "ö", "ß", "Ä", "Ö", "Ü" }
+L.advPerf = "after"

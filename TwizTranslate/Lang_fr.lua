@@ -228,3 +228,4 @@ allez allons mdr ptdr stp svp désolé bravo gg bisous pote mec merci beaucoup b
 L.notMarkers = { a = true, on = true, son = true, me = true, tu = true, la = true, sur = true, pour = true, une = false, est = false }
 L.accents = { "è", "ê", "à", "ç", "ù", "â", "î", "ô", "û", "œ" }
 L.clitics = { "-moi", "-toi", "-le", "-la", "-les", "-nous", "-lui" }
+L.advPerf = "afterAux"

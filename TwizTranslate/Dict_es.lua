@@ -1167,6 +1167,8 @@ lag ir_con_lag
 
 -- Single words that just swap (pronouns, prepositions, adverbs...). english spanish
 P.words = [[
+this esto
+ever alguna_vez
 and y
 or o
 but pero

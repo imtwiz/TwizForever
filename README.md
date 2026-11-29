@@ -4,7 +4,7 @@ Custom addons for World of Warcraft: Forever (interface 16001), written by Alan 
 
 | Addon | What it does | Version |
 |---|---|---|
-| **TwizForever** | One menu for all the Twiz addons (`/twiz` or the minimap gear): what each does, turn addons on/off, flip their main settings, one-click actions, error counts per addon. | 1.3.12 |
+| **TwizForever** | One menu for all the Twiz addons (`/twiz` or the minimap gear): what each does, turn addons on/off, flip their main settings, one-click actions, error counts per addon. | 1.3.13 |
 | **TwizAH** | Auction House profit tool: what to post, for how long and at what price (deposits, AH cut and learned sell speed included), when to vendor instead, deals, low bids, market movers, smelt-or-sell ore, craft-or-sell for every profession, Buy All Supplies for profitable crafts, cheapest missing recipes with Buy All and a max spend, undercut watch with cancel-and-repost, and one-click AH mail collection. | 2.4.9 |
 | **TwizQuest** | Plans which quests to do and in what order for the most XP per hour from where you stand, using Questie's database. Learns your kill speed, rest time, travel speed and real XP rates; counts quest items in your bank; plans around rested XP, groups, sell & repair stops; target key; log cleanup; keyboard dialogue (1-9, no Space) and flight timers built in; hearthstone and timed flights in the plan; quest item button; best reward pick; class trainer stops; minimap line. | 1.22.2 |
 | **TwizCraft** | Cheapest path to level each profession: recipe per skill range, how many, shopping list, cheapest shopping route, buy from vendors/AH, craft straight from the window, and tracks AH purchases waiting in your mailbox. Learns your real skill-up odds. | 1.13.1 |
@@ -18,7 +18,7 @@ Custom addons for World of Warcraft: Forever (interface 16001), written by Alan 
 | **TwizInterrupt** | Interrupts for every class: one key casts your interrupt (Kick, Pummel, Counterspell, Earth Shock, Bash...) on the enemy under the mouse or your target, and a big alert with a sound shows the moment your target or a nearby enemy starts a cast you can interrupt. The rogue / warrior / hunter / mage attack keys fire the interrupt too, in a fight. | 1.2.1 |
 | **TwizOpen** | Opens chests, boxes, gifts, clams and other containers in your bags automatically - never in combat, while looting, or at a vendor/bank/mail/trade/AH. | 1.0.1 |
 | **TwizErrors** | Quiets the game's spoken errors ("Not enough mana", "Not enough energy", "I can't do that yet"...); `/terr text` also hides the matching red error text. Off puts your old setting back. Also catches every addon's Lua errors in a copyable window (`/terr bugs`) - no BugSack needed. | 1.1.0 |
-| **TwizTranslate** | Type in English and your chat goes out in **Spanish, French, German, Chinese, Portuguese or Russian** - pick it with the button on the chat window (or `/tt lang es/fr/de/zh/pt/ru/off`). Chat in those languages from others gets an English line. Built-in dictionaries and grammar - no internet needed. `/tt add` your own fixes, start a line with `!` to send it as typed. | 1.2.0 |
+| **TwizTranslate** | Type in English and your chat goes out in **Spanish, French, German, Chinese, Portuguese, Russian, Swedish, Japanese or Korean** - pick it with the button on the chat window (or `/tt lang es/fr/de/zh/pt/ru/sv/ja/ko/off`). Chat in those languages from others gets an English line. Built-in dictionaries and grammar - no internet needed. `/tt add` your own fixes, start a line with `!` to send it as typed. | 1.3.0 |
 
 ## Install
 

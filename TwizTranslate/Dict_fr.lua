@@ -6,6 +6,7 @@ local P = {}
 NS.PACKS.fr = P
 
 P.phrases = [[
+this is = c'est
 thank you very much = merci beaucoup
 thank you so much = merci beaucoup
 thanks a lot = merci beaucoup
@@ -1039,6 +1040,8 @@ level monter_de_niveau
 ]]
 
 P.words = [[
+this ça
+ever déjà
 and et
 or ou
 but mais

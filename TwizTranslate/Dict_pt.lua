@@ -1022,6 +1022,8 @@ level upar
 ]]
 
 P.words = [[
+this isso
+ever já
 and e
 or ou
 but mas

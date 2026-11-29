@@ -1,11 +1,11 @@
 -- TwizTranslate: type in English, your chat goes out in Spanish, French, German, Chinese, Portuguese or Russian.
 -- Chat in those languages from other players gets a rough English line next to it.
--- Pick the language with the button on the chat window, or /tt lang es|fr|de|zh|pt|ru|off.
+-- Pick the language with the button on the chat window, or /tt lang es|fr|de|zh|pt|ru|sv|ja|ko|off.
 -- Everything happens inside the game (addons can't reach the internet).
 local ADDON, NS = ...
 local T = NS.T
 
-local LANGS = { "es", "fr", "de", "zh", "pt", "ru" }
+local LANGS = { "es", "fr", "de", "zh", "pt", "ru", "sv", "ja", "ko" }
 local DEFAULTS = {
     enabled = true,       -- translate what you type
     lang = "es",          -- into this language
@@ -26,7 +26,13 @@ local LANG_ALIAS = { es = "es", spanish = "es", ["español"] = "es", espanol = "
     de = "de", german = "de", deutsch = "de", ger = "de",
     zh = "zh", cn = "zh", chinese = "zh", mandarin = "zh",
     pt = "pt", br = "pt", portuguese = "pt", ["português"] = "pt", portugues = "pt", brazilian = "pt",
-    ru = "ru", russian = "ru", ["русский"] = "ru" }
+    ru = "ru", russian = "ru", ["русский"] = "ru",
+    sv = "sv", se = "sv", swedish = "sv", svenska = "sv",
+    ja = "ja", jp = "ja", japanese = "ja", ["日本語"] = "ja",
+    ko = "ko", kr = "ko", korean = "ko", ["한국어"] = "ko" }
+-- the game's chat font may not draw these scripts on an English client: show Latin letters instead
+local LATIN_TAG = { zh = "ZH", ja = "JA", ko = "KO" }
+local NATIVE_OK = { es = true, fr = true, de = true, pt = true, sv = true }
 
 local DB
 local function Print(msg) DEFAULT_CHAT_FRAME:AddMessage("|cff8fe08fTwizTranslate|r: " .. tostring(msg)) end
@@ -235,7 +241,7 @@ local button, menu, tags = nil, nil, {}
 local function shortLabel()
     if not DB.enabled then return "|cff9aa0a6Off|r" end
     local L = NS.LANGS[DB.lang]
-    return L and (L.code == "zh" and "ZH" or L.short) or "?"
+    return L and (LATIN_TAG[L.code] or L.short) or "?"
 end
 local function refreshUI()
     if button then
@@ -262,7 +268,7 @@ end
 
 local function makeMenu()
     menu = CreateFrame("Frame", "TwizTranslateLangMenu", UIParent, BackdropTemplateMixin and "BackdropTemplate" or nil)
-    menu:SetSize(190, 30 + 22 * 7)
+    menu:SetSize(190, 30 + 22 * (#LANGS + 1))
     menu:SetFrameStrata("DIALOG")
     if menu.SetBackdrop then
         menu:SetBackdrop({ bgFile = "Interface\\Tooltips\\UI-Tooltip-Background", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
@@ -276,7 +282,7 @@ local function makeMenu()
     local opts = { { "off", "English (off)" } }
     for _, code in ipairs(LANGS) do
         local L = NS.LANGS[code]
-        local label = L.english .. ((code ~= "zh" and code ~= "ru") and ("  |cff9aa0a6" .. L.name .. "|r") or "")
+        local label = L.english .. (NATIVE_OK[code] and ("  |cff9aa0a6" .. L.name .. "|r") or "")
         opts[#opts + 1] = { code, label }
     end
     for idx, o in ipairs(opts) do
@@ -372,7 +378,7 @@ end
 local function help()
     Print("type in English as usual - it goes out in the language you picked. Start a line with ! to send it exactly as typed.")
     Print("The button on your chat window picks the language (right-click: on/off, shift-drag: move).")
-    Print("/tt lang es|fr|de|zh|pt|ru|off  - Spanish, French, German, Chinese, Portuguese, Russian, or off   -   /tt  on/off")
+    Print("/tt lang es|fr|de|zh|pt|ru|sv|ja|ko|off  - Spanish, French, German, Chinese, Portuguese, Russian, Swedish, Japanese, Korean, or off   -   /tt  on/off")
     Print("/tt in  English line under foreign chat   -   /tt orig  show what you typed   -   /tt button  show/hide the button")
     Print("/tt test <english>  preview (/tt test fr <english> for another language)   -   /tt en <foreign text>  what it means")
     Print("/tt add <english> = <translation>  your own fix for the current language   -   /tt del <english>   -   /tt list")
@@ -399,7 +405,7 @@ SlashCmdList["TWIZTRANSLATE"] = function(input)
         local want = LANG_ALIAS[cmd] and cmd or rest:lower()
         if want == "off" or want == "en" or want == "english" then NS.SetLang("off") return end
         local code = LANG_ALIAS[want]
-        if not code then Print("usage: /tt lang es|fr|de|zh|pt|ru|off  (now: " .. (DB.enabled and langName(DB.lang) or "off") .. ")") return end
+        if not code then Print("usage: /tt lang es|fr|de|zh|pt|ru|sv|ja|ko|off  (now: " .. (DB.enabled and langName(DB.lang) or "off") .. ")") return end
         NS.SetLang(code)
     elseif cmd == "in" or cmd == "incoming" then
         DB.incoming = not DB.incoming

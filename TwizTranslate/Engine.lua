@@ -10,7 +10,8 @@ NS.T = T
 local tinsert, concat = table.insert, table.concat
 local us, lower, strip = U.us, U.lower, U.strip
 
-T.ORDER = { "es", "fr", "de", "zh", "pt", "ru" }
+local PERF_ADV = { never = 1, already = 1, ever = 1, always = 1, just = 1, also = 1, still = 1, finally = 1, really = 1, often = 1, finished = nil }
+T.ORDER = { "es", "fr", "de", "zh", "pt", "ru", "sv", "ja", "ko" }
 
 -- ------------------------------------------------------------------ English side (shared)
 local ENGFORM = {}   -- "went" -> { "go", "past" }
@@ -308,7 +309,17 @@ local function translateClause(words, out)
         else subjIdx = emit(s, "subj") end
     end
     local function afterVerb()
-        if pendingSubj then emit(pendingSubj, "subj"); pendingSubj = nil end
+        if not pendingSubj then return end
+        local last = out[#out]
+        -- Swedish particle verbs: "letar du efter", not "letar efter du"
+        if L.subjAfterFirst and last and last.kind == "verb" and last.s:find(" ") then
+            local first, rest = last.s:match("^(%S+)%s+(.+)$")
+            last.s = first
+            emit(pendingSubj, "subj"); emit(rest, "verb")
+        else
+            emit(pendingSubj, "subj")
+        end
+        pendingSubj = nil
     end
     -- the verb (and its "no"/"ne...pas"/"nicht"/"不"); tail = second part (participle, separable prefix)
     local auxKind -- "fut" / "modal" right before an infinitive
@@ -563,10 +574,11 @@ local function translateClause(words, out)
                 elseif not det and not poss and not num and not L.quantNoDet then det = "the" end
             end
         end
+        local hasAdj = (#pre + #post) > 0
         if num then
             parts[#parts + 1] = L.num(num, head)
         elseif det then
-            parts[#parts + 1] = L.det(det, g, plural, case, head)
+            parts[#parts + 1] = L.det(det, g, plural, case, head, hasAdj)
             detKind = (det == "a" or det == "an") and "indef" or "def"
         elseif poss then
             parts[#parts + 1] = L.poss(poss, g, plural, case)
@@ -574,12 +586,12 @@ local function translateClause(words, out)
         end
         for _, a in ipairs(pre) do
             if a[2] then parts[#parts + 1] = a[2] end
-            parts[#parts + 1] = L.adj(a[1], g, plural, true, { det = detKind, case = case, attr = true, anim = anim, num = num })
+            parts[#parts + 1] = L.adj(a[1], g, plural, true, { det = detKind, case = case, attr = true, anim = anim, num = num, poss = poss ~= nil })
         end
         local hs
         local anim = head.anim
         if head.keep then hs = head.x
-        elseif L.nounForm then hs = L.nounForm(head, plural, case, num)
+        elseif L.nounForm then hs = L.nounForm(head, plural, case, num, (not num) and (det or (poss and "poss")) or nil, hasAdj)
         elseif plural then hs = head.pl or L.plural(head.x, head) else hs = head.x end
         if case == "dat" and plural and L.datPlural then hs = L.datPlural(hs) end
         if #nouns == 2 then hs = L.compound(nouns[1][1].x, hs, nouns[1][1]) end
@@ -790,6 +802,12 @@ local function translateClause(words, out)
             local person = subj or (k == "has" and 3) or 1
             local j = i + 1
             if w(j) == "not" then neg = true; j = j + 1 end
+            -- "have never seen", "have already done": hold the adverb, place it around the perfect
+            local perfAdv
+            if PERF_ADV[w(j) or ""] and WORD[w(j)] then
+                local av0, af0 = verbOf(w(j + 1) or "")
+                if av0 and (af0 == "pp" or af0 == "pastpp") then perfAdv = WORD[w(j)]; j = j + 1 end
+            end
             local after = w(j)
             local av, af = nil, nil
             if after then av, af = verbOf(after) end
@@ -819,8 +837,18 @@ local function translateClause(words, out)
                 end
             elseif av and (af == "pp" or af == "pastpp") and not nounOf(after) and k ~= "having" then
                 local s, tail = L.perf(av.inf, person, k == "had" and "imperf" or nil)
+                if perfAdv and L.advPerf ~= "after" and (L.advPerf == "afterAux" or not pendingSubj) then
+                    if L.advPerf == "afterAux" and s:find(" ") then
+                        local a1, a2 = s:match("^(%S+)%s+(.+)$")
+                        s = a1 .. " " .. perfAdv .. " " .. a2
+                    else
+                        emit(perfAdv, "adv")
+                    end
+                    perfAdv = nil
+                end
                 emitVerb(s, "conj", tail, "perf")
                 out[lastVerb].en = av.en
+                if perfAdv then emit(perfAdv, "adv") end
                 i = j
             else
                 curEn = "have"
@@ -1295,7 +1323,7 @@ local function buildReverse(Lg)
     local R = { word = {}, phrase = {}, kind = {}, maxp = 1 }
     Lg.rev = R
     local function add(x, en, kind, force)
-        if not x or x == "" then return end
+        if not x or x == "" or x:find("\5", 1, true) then return end
         x = lower(x)
         if Lg.code == "fr" then x = x:gsub("'(%S)", "' %1") end
         if x:find(" ") then
@@ -1415,7 +1443,8 @@ end
 function T.Detect(msg)
     if not msg or msg == "" then return nil end
     local clean = msg:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|H.-|h(.-)|h", ""):gsub("%[.-%]", "")
-    if U.hasKana(clean) or U.hasHangul(clean) then return nil end -- Japanese / Korean: not ours
+    if U.hasKana(clean) then return NS.LANGS.ja and "ja" or nil end
+    if U.hasHangul(clean) then return NS.LANGS.ko and "ko" or nil end
     if U.isChinese(clean) and NS.LANGS.zh then return "zh" end
     if U.hasCyrillic(clean) then return NS.LANGS.ru and "ru" or nil end
     local words = {}
@@ -1430,7 +1459,7 @@ function T.Detect(msg)
     local best, bestScore = nil, 0
     for _, code in ipairs(T.ORDER) do
         local Lg = NS.LANGS[code]
-        if Lg and code ~= "zh" then
+        if Lg and code ~= "zh" and code ~= "ja" and code ~= "ko" then
             local R = buildReverse(Lg)
             local mk = markerSet(Lg)
             local not_ = Lg.notMarkers or {}
@@ -1463,6 +1492,7 @@ function T.ToEnglish(msg, code)
     local Lg = NS.LANGS[code]
     if not Lg then return msg end
     local R = buildReverse(Lg)
+    local cjk = code == "zh" or Lg.cjkSeg
     local items = {}
     local i, n = 1, #msg
     while i <= n do
@@ -1479,10 +1509,14 @@ function T.ToEnglish(msg, code)
             if not s then s, e = i, i end
             items[#items + 1] = { keep = msg:sub(s, e) }
             i = e + 1
-        elseif code == "zh" and msg:find("^\239[\128-\191][\128-\191]", i) then
+        elseif cjk and msg:find("^\227\128[\128-\191]", i) then
+            local ch = msg:sub(i, i + 2) -- 、。「」 and friends
+            items[#items + 1] = { p = ({ ["、"] = ",", ["。"] = ".", ["「"] = "\"", ["」"] = "\"", ["　"] = " " })[ch] or ch }
+            i = i + 3
+        elseif cjk and msg:find("^\239[\128-\191][\128-\191]", i) then
             items[#items + 1] = { p = msg:sub(i, i + 2) } -- full-width ，。？！
             i = i + 3
-        elseif code == "zh" and msg:find("^[\227-\237][\128-\191][\128-\191]", i) then
+        elseif cjk and msg:find("^[\227-\237][\128-\191][\128-\191]", i) then
             -- Chinese has no spaces: take the longest dictionary word starting here
             local got
             for len = 6, 1, -1 do
@@ -1521,12 +1555,12 @@ function T.ToEnglish(msg, code)
     end
     local outw = {}
     local z = 1
-    local sep = (code == "zh") and "" or " "
+    local sep = cjk and "" or " "
     while z <= #items do
         local it = items[z]
         local done = false
         if it.w then
-            for len = math.min(R.maxp + (code == "zh" and 3 or 0), #items - z + 1), 2, -1 do
+            for len = math.min(R.maxp + (cjk and 3 or 0), #items - z + 1), 2, -1 do
                 local keys, ok = {}, true
                 for q = z, z + len - 1 do
                     if not items[q].w then ok = false break end
@@ -1534,7 +1568,7 @@ function T.ToEnglish(msg, code)
                 end
                 if ok then
                     local key = concat(keys, sep)
-                    local hit = R.phrase[key] or R.phrase[strip(key)] or (code == "zh" and R.word[key])
+                    local hit = R.phrase[key] or R.phrase[strip(key)] or (cjk and R.word[key])
                     if hit then outw[#outw + 1] = { s = hit, kind = "phrase" }; z = z + len; done = true; break end
                 end
             end
@@ -1564,6 +1598,7 @@ function T.ToEnglish(msg, code)
                         end
                     end
                 end
+                if hit == nil and Lg.revStrip then hit = Lg.revStrip(w, R) end
                 if hit == nil then hit = it.raw end
                 outw[#outw + 1] = { s = hit, kind = kind or "x" }
                 z = z + 1

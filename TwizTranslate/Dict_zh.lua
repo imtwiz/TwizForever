@@ -1026,6 +1026,8 @@ level 升级
 ]]
 
 P.words = [[
+this 这个
+ever 曾经
 and 和
 or 或者
 but 但是
