@@ -1,4 +1,4 @@
-TwizTranslate 1.1.0 - type in English, chat in Spanish, French, German or Chinese
+TwizTranslate 1.1.1 - type in English, chat in Spanish, French, German or Chinese
 =================================================================================
 
 Type in English like you always do. Your message goes out in the language you
@@ -71,6 +71,9 @@ COMMANDS
   /tt status          what's on
   !text               start a line with ! to send it exactly as typed
 
+1.1.1  Fixed: on newer game clients (1.60+) nothing was translated - the chat box
+       sends through C_ChatInfo.SendChatMessage now, which is hooked too.
+       Reminder: don't start a line with ! unless you want it sent untranslated.
 1.1.0  French, German and Chinese; language button on the chat window.
        Your 1.0 fixes are kept (they're your Spanish fixes now).
 1.0.1  Fixed the load error in WoW.

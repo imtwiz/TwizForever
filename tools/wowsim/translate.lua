@@ -1,7 +1,10 @@
 -- TwizTranslate: what you type goes out in Spanish/French/German/Chinese, foreign chat gets an English line
 local L = function(s) SIM.log[#SIM.log + 1] = s end
 local sent = {}
-SendChatMessage = function(msg, chatType, lang, target) sent[#sent + 1] = { msg = msg, ct = chatType } end
+-- newer clients (1.60+): the chat box calls C_ChatInfo.SendChatMessage; the old global passes through to it
+C_ChatInfo = C_ChatInfo or {}
+C_ChatInfo.SendChatMessage = function(msg, chatType, lang, target) sent[#sent + 1] = { msg = msg, ct = chatType } end
+SendChatMessage = function(...) return C_ChatInfo.SendChatMessage(...) end
 local editOpen = true
 ChatEdit_GetActiveWindow = function() return editOpen and {} or nil end
 local filters = {}
@@ -17,6 +20,15 @@ assert(TwizTranslateDB.custom["need a tank"] == nil)
 assert(TwizTranslateDB and TwizTranslateDB.enabled, "on by default")
 
 local function say(msg, ct) sent = {}; SendChatMessage(msg, ct or "SAY"); return sent end
+-- what the chat box does on a new client
+local function sayNew(msg, ct) sent = {}; C_ChatInfo.SendChatMessage(msg, ct or "SAY"); return sent end
+local n1 = sayNew("hello how are you", "SAY")
+L("new client chat box: " .. n1[1].msg)
+assert(#n1 == 1 and n1[1].msg == "hola cómo estás", "C_ChatInfo.SendChatMessage is translated")
+n1 = sayNew("!hi")
+assert(n1[1].msg == "hi", "! is stripped on the new path too")
+n1 = say("thanks for the group")
+assert(#n1 == 1 and n1[1].msg == "gracias por el grupo", "old path: translated once, not twice")
 local s = say("can you help me with this quest?", "PARTY")
 L("party: " .. s[1].msg)
 assert(s[1].msg == "¿puedes ayudarme con esta misión?" and s[1].ct == "PARTY")

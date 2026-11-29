@@ -76,11 +76,16 @@ local function splitChat(msg, limit)
 end
 NS.splitChat = splitChat
 
-local origSend
+local origSend, origCSend
 local function typedByPlayer()
     -- only translate what you type, not messages other addons send
-    if not ChatEdit_GetActiveWindow then return true end
-    return ChatEdit_GetActiveWindow() ~= nil
+    local getActive = ChatEdit_GetActiveWindow or (ChatFrameUtil and ChatFrameUtil.GetActiveWindow)
+    if getActive and getActive() then return true end
+    for n = 1, (NUM_CHAT_WINDOWS or 10) do
+        local eb = _G["ChatFrame" .. n .. "EditBox"]
+        if eb and eb.HasFocus and eb:HasFocus() then return true end
+    end
+    return not getActive
 end
 
 function NS.Translate(msg, code)
@@ -92,7 +97,10 @@ function NS.Translate(msg, code)
     return nil
 end
 
-local function hookedSend(msg, chatType, language, target, ...)
+-- returns the text to send (translated or as typed); sends any extra parts of a long line with `send`
+local sending = false
+local function prepare(send, msg, chatType, language, target, ...)
+    if sending then return msg end -- the old SendChatMessage may call the new one: translate once
     if DB and DB.enabled and type(msg) == "string" and msg ~= "" then
         local ct = (chatType or "SAY"):upper()
         if ct == "PARTY_LEADER" then ct = "PARTY" elseif ct == "RAID_LEADER" then ct = "RAID" elseif ct == "INSTANCE_CHAT_LEADER" then ct = "INSTANCE_CHAT" end
@@ -106,14 +114,31 @@ local function hookedSend(msg, chatType, language, target, ...)
                     local parts = splitChat(x, 255)
                     for k, p in ipairs(parts) do
                         remember(p, k == 1 and msg or "...")
-                        if k < #parts then origSend(p, chatType, language, target, ...) end
+                        if k < #parts then sending = true; pcall(send, p, chatType, language, target, ...); sending = false end
                     end
                     msg = parts[#parts]
                 end
             end
         end
     end
-    return origSend(msg, chatType, language, target, ...)
+    return msg
+end
+-- the old SendChatMessage and (newer game clients) C_ChatInfo.SendChatMessage, which the chat box uses
+local function hookedSend(msg, ...)
+    msg = prepare(origSend, msg, ...)
+    sending = true
+    local r = { pcall(origSend, msg, ...) }
+    sending = false
+    if not r[1] then error(r[2], 2) end
+    return unpack(r, 2)
+end
+local function hookedCSend(msg, ...)
+    msg = prepare(origCSend, msg, ...)
+    sending = true
+    local r = { pcall(origCSend, msg, ...) }
+    sending = false
+    if not r[1] then error(r[2], 2) end
+    return unpack(r, 2)
 end
 
 -- ------------------------------------------------------------------ chat from others -> English line
@@ -422,7 +447,11 @@ f:SetScript("OnEvent", function(self, event, name)
     if not NS.LANGS[DB.lang] then DB.lang = "es" end
     loadCustom()
     origSend = SendChatMessage
-    SendChatMessage = hookedSend
+    if origSend then SendChatMessage = hookedSend end
+    if C_ChatInfo and C_ChatInfo.SendChatMessage then
+        origCSend = C_ChatInfo.SendChatMessage
+        C_ChatInfo.SendChatMessage = hookedCSend
+    end
     if ChatFrame_AddMessageEventFilter then
         for _, e in ipairs(EVENTS) do ChatFrame_AddMessageEventFilter(e, chatFilter) end
     end
