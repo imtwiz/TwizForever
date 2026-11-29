@@ -9,6 +9,12 @@ local R = 150 -- yards: how close spawns must be to count as one hunting area
 -- Spreading the work over frames so the game never hitches
 ------------------------------------------------------------------------
 local co, sliceStart
+-- 1.22.2: when a plan started, what it's doing, and its finished result (handed to the window
+-- from normal code, never from inside the background thread - the game blocks the quest-item
+-- button and waypoint changes made from there in a fight, which could leave it "Planning...")
+local planStart, pending
+NS.planStage = nil
+local LIMIT = 60 -- seconds: a plan that takes longer is stopped and reported
 local clock = debugprofilestop or function() return GetTime() * 1000 end
 
 local function Yield()
@@ -726,8 +732,35 @@ end
 ------------------------------------------------------------------------
 local runner = CreateFrame("Frame")
 runner:Hide()
+local lastTick = 0
+local function Finish()
+    local r = pending
+    pending = nil
+    if not r then return end
+    if r.partyStep and NS.PartyStep then pcall(NS.PartyStep, r.partyStep) end
+    if r.sendGroup and r.result and NS.SendGroupPlan then pcall(NS.SendGroupPlan, r.result.route) end
+    if NS.OnPlan then NS.OnPlan(r.result, r.why) end
+end
 runner:SetScript("OnUpdate", function(self)
-    if not co then self:Hide(); return end
+    if not co then self:Hide(); Finish(); return end
+    -- 1.22.2: never sit on "Planning..." forever
+    if planStart and GetTime() - planStart > LIMIT then
+        local stage = NS.planStage or "?"
+        co = nil; self:Hide(); pending = nil
+        NS.cache = nil
+        if NS.db then
+            NS.db.lastError = { msg = ("planning took over %d seconds (stuck at: %s, %s quests looked at) - stopped"):format(LIMIT, stage, tostring(NS.planCands or "?")),
+                stack = "", at = time and time() or 0 }
+        end
+        NS.Print(("planning took too long (stuck at: %s) - stopped. It'll try again shortly; /tq error for details."):format(stage))
+        if NS.OnPlan then NS.OnPlan(nil, "planning took too long - trying again shortly") end
+        if NS.RequestPlan then C_Timer.After(10, NS.RequestPlan) end
+        return
+    end
+    if GetTime() - lastTick > 1 then
+        lastTick = GetTime()
+        if NS.OnPlanProgress then pcall(NS.OnPlanProgress) end
+    end
     sliceStart = clock()
     local thread = co
     local ok, err = coroutine.resume(co)
@@ -743,10 +776,12 @@ runner:SetScript("OnUpdate", function(self)
         if NS.OnPlan then NS.OnPlan(nil, tostring(err)) end
     elseif coroutine.status(co) == "dead" then
         co = nil; self:Hide()
+        Finish()
     end
 end)
 
 function NS.IsPlanning() return co ~= nil end
+function NS.PlanElapsed() return planStart and (GetTime() - planStart) or 0 end
 
 -- full = true: search every quest again. false: re-order the quests found
 -- last time from where you're standing now (cheap; used while you move).
@@ -758,10 +793,11 @@ function NS.Plan(full)
         return
     end
     NS.bridgeDropRate = B.DB.GetItemDroprate
+    planStart, pending, NS.planStage, NS.planCands = GetTime(), nil, "starting", nil
     co = coroutine.create(function()
         local px, py, inst = NS.PlayerPos()
         if not px then
-            if NS.OnPlan then NS.OnPlan(nil, "can't tell where you are here") end
+            pending = { why = "can't tell where you are here" }
             return
         end
         local start = { x = px, y = py, isStart = true }
@@ -770,12 +806,16 @@ function NS.Plan(full)
         local cache = NS.cache
         local cands, free
         if full or not cache or cache.inst ~= inst then
+            NS.planStage = "finding quests"
             cands, free = Candidates(inst, px, py)
             NS.cache = { cands = cands, free = free, inst = inst, at = GetTime() }
         else
             cands, free = cache.cands, cache.free
         end
+        NS.planCands = #cands
+        NS.planStage = "ordering " .. #cands .. " quests"
         local route = BuildRoute(cands, free, start)
+        NS.planStage = "travel times"
         local service = NS.AddServiceStop and NS.AddServiceStop(route, start, inst, Leg)
         if NS.AddTrainerStop then NS.AddTrainerStop(route, start, inst, Leg) end
         local t, prev, xp = 0, start, 0
@@ -829,9 +869,10 @@ function NS.Plan(full)
             NS.db.lastError = { msg = ("%d quest(s) skipped; first: %s"):format(NS.skipped, NS.firstSkip or "?"),
                                 stack = "", at = time and time() or 0 }
         end
-        if NS.PartyStep and route[1] then NS.PartyStep(route[1]) end
-        if NS.groupMode and not NS.groupPlan and NS.SendGroupPlan then NS.SendGroupPlan(route) end
-        if NS.OnPlan then NS.OnPlan(result) end
+        NS.planStage = "done"
+        -- handed over once the thread has finished (see Finish)
+        pending = { result = result, partyStep = route[1],
+                    sendGroup = NS.groupMode and not NS.groupPlan and true or false }
     end)
     runner:Show()
 end

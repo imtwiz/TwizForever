@@ -1,5 +1,14 @@
 TwizQuest 1.4.0 - which quests to do, in what order, for the most XP/hour
 
+NEW IN 1.22.2
+  - Never stuck on "Planning...": a finished plan is now handed to the window
+    from normal code instead of from inside the background planner (the game
+    blocks the quest-item button and waypoint changes made from there in a
+    fight). A plan that runs over 60 seconds is stopped, reported (where it
+    got stuck and how many quests it looked at - /tq error) and tried again
+    10 seconds later.
+  - While it plans, the window shows what it's doing and for how long.
+
 NEW IN 1.22.0
   - Drop unfinished quests: "more" menu > "Drop unfinished quests", or
     /tq dropunfinished. Abandons every quest that isn't complete yet, but

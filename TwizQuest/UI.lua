@@ -281,7 +281,8 @@ local function Refresh()
 
     -- header: the number that matters
     if not plan then
-        frame.summary:SetText(S.Color("muted", NS.IsPlanning() and "Planning..." or (frame.status or "No plan yet")))
+        local busy = NS.IsPlanning() and ("Planning... %s (%ds)"):format(NS.planStage or "", NS.PlanElapsed and NS.PlanElapsed() or 0)
+        frame.summary:SetText(S.Color("muted", busy or (frame.status or "No plan yet")))
         frame.card:Hide(); frame.upLabel:Hide(); frame.more:Hide()
         for i = 1, ROWS do rows[i]:Hide() end
         if not NS.db.sized then frame:SetHeight(HEAD_H + 20 + FooterHeight(nbars)) end
@@ -657,6 +658,9 @@ function NS.Promote(step)
     NS.UpdateTargetButton()
     Refresh()
 end
+-- 1.22.2: keep "Planning..." showing what it's doing while it works
+function NS.OnPlanProgress() if frame and frame:IsShown() and not plan then Refresh() end end
+
 function NS.OnPlan(result, why)
     if result then
         for i = #result.route, 1, -1 do
