@@ -1,5 +1,17 @@
 TwizQuest 1.4.0 - which quests to do, in what order, for the most XP/hour
 
+NEW IN 1.23.0
+  - Dungeon guide: /tq dungeon (or "more" > Dungeon quests, or the TwizForever
+    menu). Choose a dungeon and it lists every quest for it that your race and
+    class can do, each with the quests that lead up to it and its follow-ups,
+    and for every step where to go: who starts it and where (zone, map
+    coordinates, distance), what's left of its objectives once you have it,
+    and who to turn it in to. The top line is the next thing to do (a turn-in
+    first, then the nearest pick-up, then the dungeon itself), with the
+    waypoint kept on it as you go ("Auto: on"). Click any step for a waypoint.
+    It updates live as you pick up, progress and turn in quests.
+    /tq dungeon deadmines opens it straight on a dungeon.
+
 NEW IN 1.22.2
   - Never stuck on "Planning...": a finished plan is now handed to the window
     from normal code instead of from inside the background planner (the game

@@ -77,6 +77,8 @@ end
 
 local function SetWaypoint(s, silent)
     if not s or not s.map then return end
+    -- 1.23.0: the open dungeon guide keeps the arrow on its own next step
+    if silent and NS.DungeonGuide and NS.DungeonGuide.OwnsWaypoint and NS.DungeonGuide.OwnsWaypoint() then return end
     local title = (s.role == 1 and "Pick up: " or s.role == 3 and "Turn in: " or "") .. s.q.name
     local placed = false
     if TomTom and TomTom.AddWaypoint then
@@ -516,6 +518,7 @@ local function Build()
         local synced = NS.KeepAllQuests and NS.KeepAllQuests()
         return {
             { "Plan again", function() NS.Replan() end },
+            { "Dungeon quests (/tq dungeon)", function() if NS.DungeonCmd then NS.DungeonCmd("") end end },
             { "Share All", function() frame.shareAll:Click() end, nil, not IsInGroup() },
             { "Share this zone's quests (or this dungeon's)", function() NS.ShareZoneCmd() end, nil, not IsInGroup() },
             { synced and "Drop All (off while synced)" or "Drop All", function() frame.dropAll:Click() end, nil, synced },
@@ -1125,6 +1128,7 @@ local function Help()
     print("  /tq dropall dungeons - same, including dungeon and class quests (shift-click Drop All)")
     print("  /tq dropunfinished - abandon quests that aren't complete yet, keeping dungeon/raid and class quests")
     print("  /tq dropdungeons - abandon only dungeon/raid quests that aren't complete yet")
+    print("  /tq dungeon [name] - dungeon guide: every quest for a dungeon, where it starts, the steps until done")
     print("  /tq service      - sell & repair stop when bags are nearly full / gear is breaking (now " .. (NS.db.service and "on" or "off") .. ")")
     print("  Key bindings (Options > Keybindings > AddOns > TwizQuest): target step 1's mob/NPC, waypoint to step 1")
 end
@@ -1202,6 +1206,8 @@ SlashCmdList.QUESTROUTE = function(msg)
         NS.ShareZoneCmd(); return
     elseif cmd == "dropall" then
         NS.DropAllCmd((rest or ""):lower() == "dungeons" or nil); return
+    elseif cmd == "dungeon" or cmd == "dungeons" then
+        if NS.DungeonCmd then NS.DungeonCmd(rest) end; return
     elseif cmd == "dropunfinished" or cmd == "dropincomplete" then
         NS.DropAllCmd("incomplete"); return
     elseif cmd == "dropdungeons" or cmd == "dropdungeon" then
