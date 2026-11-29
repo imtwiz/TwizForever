@@ -294,6 +294,21 @@ function G.StepLine(id, dungeonArea, kind)
     return icon .. S.Color("faint", "Then: ") .. nm .. S.Color("muted", " from ") .. Place(p), p, st
 end
 
+-- 1.25.0: how far you are from a chain's next step (turn-in, the work, or the pick-up);
+-- nil when it can't be told (another continent, an item starter, unknown spawns)
+function G.ChainDist(ch)
+    for _, id in ipairs(ch.steps) do
+        local st = G.Status(id)
+        if st ~= "done" then
+            local p
+            if st == "turnin" then p = G.Finisher(id)
+            elseif st == "doing" then p = G.ObjectiveSpot(id) or G.Finisher(id)
+            else p = G.Starter(id) end
+            return p and p.dist, st
+        end
+    end
+end
+
 -- the next thing to do for this dungeon: a turn-in first, then a pick-up (nearest), then the dungeon
 function G.Next(area, chains, kind)
     local best = {}
@@ -541,6 +556,20 @@ local function NewGuide(cfg)
             for _, id in ipairs(ch.steps) do if G.Status(id) ~= "done" then d = false; break end end
             table.insert(d and doneC or openC, ch)
         end
+        -- 1.25.0 zone guide: closest first (what you can do now before "later"/level-locked ones)
+        if kind == "zone" then
+            local rank = { turnin = 0, doing = 0, pickup = 0, level = 1, later = 1 }
+            for _, ch in ipairs(openC) do
+                local d, st = G.ChainDist(ch)
+                ch.dist, ch.rank = d, rank[st] or 1
+            end
+            table.sort(openC, function(a, b)
+                if a.rank ~= b.rank then return a.rank < b.rank end
+                if a.dist and b.dist then if a.dist ~= b.dist then return a.dist < b.dist end
+                elseif a.dist or b.dist then return a.dist ~= nil end
+                return (NS.Q(a.root, "questLevel") or 0) < (NS.Q(b.root, "questLevel") or 0)
+            end)
+        end
         for _, ch in ipairs(doneC) do openC[#openC + 1] = ch end
         chains = openC
         local n = 0
@@ -559,7 +588,8 @@ local function NewGuide(cfg)
             local allDone = true
             for _, id in ipairs(ch.steps) do if G.Status(id) ~= "done" then allDone = false end end
             if not allDone then open = open + 1 end
-            add(S.Color(allDone and "faint" or "text", (NS.Q(ch.root, "name") or "?") .. (allDone and "  - all done" or "")), nil, nil, nil, 0)
+            add(S.Color(allDone and "faint" or "text", (NS.Q(ch.root, "name") or "?") .. (allDone and "  - all done" or ""))
+                .. ((not allDone and ch.dist) and S.Color("faint", ("  · %d yd"):format(ch.dist)) or ""), nil, nil, nil, 0)
             for _, id in ipairs(ch.steps) do
                 local text, where, st = G.StepLine(id, area, kind)
                 if not counted[id] then counted[id] = true; c[st] = (c[st] or 0) + 1 end

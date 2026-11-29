@@ -1,4 +1,4 @@
--- TwizQuest 1.24.0: zone guide
+-- TwizQuest 1.24.0: zone guide (1.25.0: sorted by distance)
 local f = io.open(REPO .. "/tools/wowsim/quest.lua"); local src = f:read("*a"); f:close()
 src = src:sub(1, src:find("%-%- 1%) fresh plan") - 1)
 local extra = [[
@@ -6,6 +6,7 @@ for _, id in ipairs({ 100, 101, 102, 103 }) do QUEST[id].zoneOrSort = 12 end
 QUEST[110] = { name = "Report to Goldshire", questLevel = 18, requiredLevel = 14, zoneOrSort = 12, startedBy = { { 1 } }, finishedBy = { { 2 } }, nextQuestInChain = 111 }
 QUEST[111] = { name = "Goldshire Business", questLevel = 19, requiredLevel = 14, zoneOrSort = 12, startedBy = { { 2 } }, finishedBy = { { 2 } }, preQuestSingle = { 110 },
                objectives = { { { 11, "Defias Thug slain" } } } }
+QUEST[113] = { name = "Far Thug Hunt", questLevel = 15, requiredLevel = 10, zoneOrSort = 12, startedBy = { { 11 } }, finishedBy = { { 11 } } }
 QUEST[112] = { name = "Westfall Thing", questLevel = 19, requiredLevel = 14, zoneOrSort = 40, startedBy = { { 1 } }, finishedBy = { { 1 } } }
 ]]
 src = src:gsub("local DB = {", function() return extra .. "local DB = {" end, 1)
@@ -60,9 +61,19 @@ local rowsText = {}
 for _, r in ipairs(Z.Rows()) do if r:IsShown() then rowsText[#rowsText + 1] = plain(r.text:GetText()) end end
 local all = table.concat(rowsText, "\n")
 assert(all:find("Pick up Report to Goldshire") and all:find("Then: Goldshire Business"), all)
+-- 1.25.0: chains sorted closest first, yards on each chain line
+local yds = {}
+for _, t in ipairs(rowsText) do
+  local d = t:match("^[^ ].-  · (%d+) yd$"); if d then yds[#yds + 1] = tonumber(d) end
+end
+L("chain distances: " .. table.concat(yds, ", "))
+assert(#yds >= 2 and yds[#yds] > 0, "distances on chain lines:\n" .. all)
+local farAt, nearAt = all:find("Far Thug Hunt", 1, true), all:find("Old Gray Errand", 1, true)
+assert(farAt and nearAt and nearAt < farAt, "far chain after near ones:\n" .. all)
+for i = 2, #yds do assert(yds[i - 1] <= yds[i], "sorted by distance:\n" .. all) end
 -- take Goldshire Business (doing): NEXT shows the nearest Defias Thug spot, waypoint there
 done[110] = true; log[111] = "doing"
-for _, id in ipairs({ 100, 101, 102, 103 }) do done[id] = true end
+for _, id in ipairs({ 100, 101, 102, 103, 113 }) do done[id] = true end
 SIM.Fire("QUEST_ACCEPTED"); SIM.Advance(1)
 L("next: " .. plain(fr.next:GetText()))
 assert(plain(fr.next:GetText()):find("Go do Goldshire Business %- head to Defias Thug"), plain(fr.next:GetText()))

@@ -1,5 +1,12 @@
 TwizQuest 1.4.0 - which quests to do, in what order, for the most XP/hour
 
+NEW IN 1.25.0
+  - Zone guide is sorted by distance: the quest chains whose next step
+    (turn-in, objective or pick-up) is closest to you come first, with the
+    yards shown next to each chain. Level-locked / later chains follow,
+    finished ones stay at the bottom. It re-sorts every couple of seconds as
+    you move.
+
 NEW IN 1.24.0
   - Zone guide: /tq zone (or "more" > Zone quests, or the TwizForever menu).
     Opens on the zone you're in; pick any other zone from the list (zones
