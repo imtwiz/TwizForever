@@ -171,7 +171,7 @@ local function Nearest(spawns, who)
                 local wx, wy, inst, map = NS.World(area, x, y)
                 local d = (wx and px and inst == pinst) and NS.Dist(px, py, wx, wy) or nil
                 local p = { who = who, area = area, zone = ZoneName(area), mx = x, my = y, map = map, dist = d,
-                            inDungeon = DungeonOf(area) ~= nil }
+                            inDungeon = DungeonOf(area) ~= nil, x = wx, y = wy, inst = inst }
                 if not best or (d and (not best.dist or d < best.dist)) then best = p end
             end
         end
@@ -301,6 +301,8 @@ end
 ------------------------------------------------------------------------
 function G.Way(p, title, silent)
     if not p or not p.map or not p.mx then return false end
+    if NS.ClearRouteWaypoint then NS.ClearRouteWaypoint() end
+    G.wayP = p
     local placed = false
     if TomTom and TomTom.AddWaypoint then
         if wayUID and TomTom.RemoveWaypoint then pcall(TomTom.RemoveWaypoint, TomTom, wayUID) end
@@ -407,6 +409,14 @@ local function Build()
     frame.scroll = sf
 
     frame:SetScript("OnShow", function() G.Refresh() end)
+    frame:SetScript("OnHide", function()
+        G.wayP = nil
+        if wayUID and TomTom and TomTom.RemoveWaypoint and NS.db.dungeonAutoWay ~= false then
+            pcall(TomTom.RemoveWaypoint, TomTom, wayUID); wayUID = nil
+        end
+        if NS.RestoreRouteWaypoint then NS.RestoreRouteWaypoint() end
+        if NS.DrawMiniLine then pcall(NS.DrawMiniLine) end
+    end)
     local acc = 0
     frame:SetScript("OnUpdate", function(_, el)    -- distances change as you move
         acc = acc + el
@@ -482,6 +492,7 @@ function G.Refresh()
 
     local nx = G.Next(area, chains)
     G.next = nx
+    if G.OwnsWaypoint() and NS.ClearRouteWaypoint then NS.ClearRouteWaypoint() end
     if not nx then
         frame.next:SetText(open == 0 and #chains > 0 and S.Color("green", "Every quest here is done.")
             or S.Color("muted", "Nothing to do for this dungeon right now (check the levels below)."))
@@ -501,7 +512,14 @@ end
 
 -- the main route leaves the waypoint alone while the guide is open and steering it
 function G.OwnsWaypoint()
-    return frame and frame:IsShown() and NS.db.dungeonPick and NS.db.dungeonAutoWay ~= false and G.next and G.next.p and true or false
+    return frame and frame:IsShown() and NS.db.dungeonPick and NS.db.dungeonAutoWay ~= false and true or false
+end
+-- where the minimap line should point while the guide steers (nil: follow the route)
+function G.LineTarget()
+    if not G.OwnsWaypoint() then return nil end
+    local p = G.next and G.next.p
+    if p and p.x and p.y then return p end
+    return false   -- the guide owns it but has no spot on this map: no line
 end
 
 function G.WayNext(silent)

@@ -37,9 +37,14 @@ local function Draw()
     if not Pins then return end
     local plan = NS._plan and NS._plan()
     local s = plan and plan.route and plan.route[1]
+    local wantInst = plan and plan.inst
+    -- 1.23.1: while the dungeon guide steers the arrow, the line points at its next step
+    local g = NS.DungeonGuide and NS.DungeonGuide.LineTarget and NS.DungeonGuide.LineTarget()
+    if g == false then Clear(); return end
+    if g then s, wantInst = g, g.inst end
     if not (On() and s and s.x) then Clear(); return end
     local px, py, inst = NS.PlayerPos()
-    if not px or (plan.inst and inst ~= plan.inst) then Clear(); return end
+    if not px or (wantInst and inst ~= wantInst) then Clear(); return end
     local d = NS.Dist(px, py, s.x, s.y)
     if d < SPACING * 1.5 then Clear(); return end
     local n = math.min(MAX_DOTS, math.floor(d / SPACING))

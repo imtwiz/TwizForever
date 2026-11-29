@@ -1,5 +1,12 @@
 TwizQuest 1.4.0 - which quests to do, in what order, for the most XP/hour
 
+NEW IN 1.23.1
+  - Dungeon guide waypoints actually show: while the guide is open with
+    "Auto: on" it removes the route's waypoint (TomTom points at the closest
+    waypoint, so the route's kept winning), and the minimap line points at the
+    guide's next step. Close the guide and the route's waypoint and line come
+    back.
+
 NEW IN 1.23.0
   - Dungeon guide: /tq dungeon (or "more" > Dungeon quests, or the TwizForever
     menu). Choose a dungeon and it lists every quest for it that your race and

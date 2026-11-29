@@ -97,6 +97,17 @@ local function SetWaypoint(s, silent)
     if not silent then NS.Print("waypoint set: " .. title) end
 end
 
+-- 1.23.1: the dungeon guide takes the arrow: remove the route's waypoint so TomTom (which points at
+-- the closest waypoint) doesn't keep pointing at it; put it back when the guide lets go
+function NS.ClearRouteWaypoint()
+    if wayUID and TomTom and TomTom.RemoveWaypoint then pcall(TomTom.RemoveWaypoint, TomTom, wayUID) end
+    wayUID = nil
+end
+function NS.RestoreRouteWaypoint()
+    local plan = NS._plan and NS._plan()
+    if NS.db.autoWay and plan and plan.route and plan.route[1] then SetWaypoint(plan.route[1], true) end
+end
+
 local function StepTooltip(owner, s)
     if not s then return end
     GameTooltip:SetOwner(owner, "ANCHOR_LEFT")

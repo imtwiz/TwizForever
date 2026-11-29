@@ -50,12 +50,17 @@ DB.IsDoable = function(id)
   return true
 end
 local ways = {}
-TomTom = { AddWaypoint = function(_, map, x, y, o) ways[#ways + 1] = o.title; return #ways end, RemoveWaypoint = function() end }
+local live = {}   -- waypoints currently on the map
+TomTom = { AddWaypoint = function(_, map, x, y, o) ways[#ways + 1] = o.title; live[#ways] = o.title; return #ways end,
+  RemoveWaypoint = function(_, uid) live[uid] = nil end }
+local function onMap() local t = {}; for _, v in pairs(live) do t[#t + 1] = v end; table.sort(t); return table.concat(t, " | ") end
 SIM.level = 20
 SIM.Advance(2)
 
 -- index: Deadmines has its quests for a human, not the Horde one
 local G = ns.DungeonGuide
+ns.Replan(); SIM.Advance(10)
+L("route waypoint before the guide: " .. onMap()); assert(onMap():find("Kobold"))
 G.BuildIndex()
 local list = G.List(true)
 L("dungeons: " .. #list .. " - " .. list[1].name .. " (" .. list[1].lo .. "-" .. list[1].hi .. ") " .. list[1].total .. " quests")
@@ -76,6 +81,10 @@ assert(fr and fr:IsShown())
 local function nextLine() return (fr.next:GetText() or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|T.-|t", "") end
 L("next: " .. nextLine())
 assert(nextLine():find("Pick up") and ways[#ways]:find("Pick up"), "first: pick up the nearest quest, waypoint set")
+L("on the map with the guide open: " .. onMap())
+assert(onMap() == "Pick up: Red Silk Bandanas", "only the guide's waypoint is left on the map")
+-- the minimap line points at the guide's step
+local lt = G.LineTarget(); assert(lt and lt.who == "Gryan Stoutmantle"); L("minimap line -> " .. lt.who)
 -- accept Red Silk, make it complete -> turn in comes first
 log[200] = "complete"; SIM.Fire("QUEST_LOG_UPDATE"); SIM.Advance(1)
 L("next: " .. nextLine()); assert(nextLine():find("Turn in Red Silk Bandanas"))
@@ -106,6 +115,9 @@ before = #ways
 ns.Replan(); SIM.Advance(10)
 local kob = 0; for i = before + 1, #ways do if ways[i]:find("Kobold") then kob = kob + 1 end end
 assert(kob == 0, "main route took the arrow"); L("guide open: main route leaves the waypoint alone")
-fr:Hide(); ns.Replan(); SIM.Advance(10)
+fr:Hide(); fr:GetScript("OnHide")(fr) -- the mock doesn't fire OnHide itself
+L("guide closed, on the map: " .. onMap()); assert(onMap():find("Kobold") and not onMap():find("Turn in"), "after close: " .. onMap() .. " auto=" .. tostring(ns.db.autoWay) .. " plan=" .. tostring(ns._plan() and ns._plan().route[1] and ns._plan().route[1].q.name))
+assert(G.LineTarget() == nil)
+ns.Replan(); SIM.Advance(10)
 kob = 0; for i = before + 1, #ways do if ways[i]:find("Kobold") then kob = kob + 1 end end
 L("guide closed: main route waypoints again (" .. kob .. ")")
