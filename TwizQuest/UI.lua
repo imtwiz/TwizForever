@@ -530,6 +530,7 @@ local function Build()
         return {
             { "Plan again", function() NS.Replan() end },
             { "Dungeon quests (/tq dungeon)", function() if NS.DungeonCmd then NS.DungeonCmd("") end end },
+            { "Zone quests (/tq zone)", function() if NS.ZoneCmd then NS.ZoneCmd("") end end },
             { "Share All", function() frame.shareAll:Click() end, nil, not IsInGroup() },
             { "Share this zone's quests (or this dungeon's)", function() NS.ShareZoneCmd() end, nil, not IsInGroup() },
             { synced and "Drop All (off while synced)" or "Drop All", function() frame.dropAll:Click() end, nil, synced },
@@ -1140,6 +1141,7 @@ local function Help()
     print("  /tq dropunfinished - abandon quests that aren't complete yet, keeping dungeon/raid and class quests")
     print("  /tq dropdungeons - abandon only dungeon/raid quests that aren't complete yet")
     print("  /tq dungeon [name] - dungeon guide: every quest for a dungeon, where it starts, the steps until done")
+    print("  /tq zone [name|here] - zone guide: every quest in a zone, where to get it, what's next, what's left")
     print("  /tq service      - sell & repair stop when bags are nearly full / gear is breaking (now " .. (NS.db.service and "on" or "off") .. ")")
     print("  Key bindings (Options > Keybindings > AddOns > TwizQuest): target step 1's mob/NPC, waypoint to step 1")
 end
@@ -1213,12 +1215,14 @@ SlashCmdList.QUESTROUTE = function(msg)
         NS.EndGroupPlan(); return
     elseif cmd == "shareall" then
         NS.ShareAllCmd(); return
-    elseif cmd == "sharezone" or cmd == "zone" then
+    elseif cmd == "sharezone" then   -- (1.24.0: "/tq zone" is the zone guide now)
         NS.ShareZoneCmd(); return
     elseif cmd == "dropall" then
         NS.DropAllCmd((rest or ""):lower() == "dungeons" or nil); return
     elseif cmd == "dungeon" or cmd == "dungeons" then
         if NS.DungeonCmd then NS.DungeonCmd(rest) end; return
+    elseif cmd == "zone" or cmd == "zones" then
+        if NS.ZoneCmd then NS.ZoneCmd(rest) end; return
     elseif cmd == "dropunfinished" or cmd == "dropincomplete" then
         NS.DropAllCmd("incomplete"); return
     elseif cmd == "dropdungeons" or cmd == "dropdungeon" then

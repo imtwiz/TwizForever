@@ -1,5 +1,23 @@
 TwizQuest 1.4.0 - which quests to do, in what order, for the most XP/hour
 
+NEW IN 1.24.0
+  - Zone guide: /tq zone (or "more" > Zone quests, or the TwizForever menu).
+    Opens on the zone you're in; pick any other zone from the list (zones
+    around your level, or "Show every zone"). Like the dungeon guide it lists
+    every quest in the zone your race and class can do, with the quests that
+    lead up to it and its follow-ups, and for every step where to go: who
+    gives it and where (coordinates, distance), what's left of it once you
+    have it - with the nearest place to do it (the monsters / objects it
+    asks for) - and who to turn it in to. A line at the top counts what's
+    done, to turn in, in progress, to pick up and for later. NEXT is a
+    turn-in first, then the nearest pick-up, then the nearest unfinished
+    objective; "Auto: on" keeps the waypoint and minimap line on it.
+    /tq zone westfall opens a zone by name, /tq zone here the one you're in.
+    (/tq zone used to be a shortcut for /tq sharezone; sharing stays on
+    /tq sharezone.)
+  - One guide window at a time: opening the zone guide closes the dungeon
+    guide and the other way round.
+
 NEW IN 1.23.1
   - Dungeon guide waypoints actually show: while the guide is open with
     "Auto: on" it removes the route's waypoint (TomTom points at the closest
