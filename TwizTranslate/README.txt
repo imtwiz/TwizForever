@@ -1,4 +1,4 @@
-TwizTranslate 1.1.1 - type in English, chat in Spanish, French, German or Chinese
+TwizTranslate 1.1.2 - type in English, chat in Spanish, French, German or Chinese
 =================================================================================
 
 Type in English like you always do. Your message goes out in the language you
@@ -69,8 +69,12 @@ COMMANDS
   /tt chan party      turn one chat type on/off (say, yell, party, raid,
                       guild, officer, whisper, trade, emote, instance)
   /tt status          what's on
+  /tt debug           which way your game sends chat (if lines aren't translated)
   !text               start a line with ! to send it exactly as typed
 
+1.1.2  Translates right in the chat box when you press Enter (after /p, /w name...),
+       so it works however your game client sends chat. /tt debug shows which way
+       your client sends lines.
 1.1.1  Fixed: on newer game clients (1.60+) nothing was translated - the chat box
        sends through C_ChatInfo.SendChatMessage now, which is hooked too.
        Reminder: don't start a line with ! unless you want it sent untranslated.

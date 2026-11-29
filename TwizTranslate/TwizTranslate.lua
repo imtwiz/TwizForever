@@ -99,8 +99,13 @@ end
 
 -- returns the text to send (translated or as typed); sends any extra parts of a long line with `send`
 local sending = false
+local asTyped = {} -- "!lines" already unwrapped in the chat box: send them untouched
 local function prepare(send, msg, chatType, language, target, ...)
     if sending then return msg end -- the old SendChatMessage may call the new one: translate once
+    if type(msg) == "string" and asTyped[msg] then
+        if now() - asTyped[msg] < 5 then return msg end
+        asTyped[msg] = nil
+    end
     if DB and DB.enabled and type(msg) == "string" and msg ~= "" then
         local ct = (chatType or "SAY"):upper()
         if ct == "PARTY_LEADER" then ct = "PARTY" elseif ct == "RAID_LEADER" then ct = "RAID" elseif ct == "INSTANCE_CHAT_LEADER" then ct = "INSTANCE_CHAT" end
@@ -108,10 +113,17 @@ local function prepare(send, msg, chatType, language, target, ...)
             local raw = msg:match("^!(.+)$")
             if raw then
                 msg = raw -- "!text" goes out exactly as typed
+            elseif recent[msg] then
+                -- already translated in the chat box: split if it's too long, otherwise leave it
+                if send and #msg > 255 then
+                    local parts = splitChat(msg, 255)
+                    for k = 1, #parts - 1 do sending = true; pcall(send, parts[k], chatType, language, target, ...); sending = false; remember(parts[k], "...") end
+                    msg = parts[#parts]
+                end
             elseif not T.LooksForeign(msg) then
                 local x = NS.Translate(msg)
                 if x and x ~= "" and x ~= msg then
-                    local parts = splitChat(x, 255)
+                    local parts = splitChat(x, send and 255 or 100000)
                     for k, p in ipairs(parts) do
                         remember(p, k == 1 and msg or "...")
                         if k < #parts then sending = true; pcall(send, p, chatType, language, target, ...); sending = false end
@@ -123,8 +135,30 @@ local function prepare(send, msg, chatType, language, target, ...)
     end
     return msg
 end
+local hits = { parse = 0, send = 0, csend = 0 } -- for /tt debug: which way your client sends chat
+NS.hits = hits
+
+-- 1.1.2: translate right in the chat box, after the game has read "/p", "/w name" etc. and just before it
+-- sends. Works however the client sends the line (SendChatMessage, C_ChatInfo.SendChatMessage...).
+local function afterParse(editBox, send)
+    if send ~= 1 or not DB or not DB.enabled or not editBox or not editBox.GetText then return end
+    hits.parse = hits.parse + 1
+    local text = editBox:GetText()
+    if not text or text == "" or text:find("^/") then return end
+    local ct = (editBox.GetAttribute and editBox:GetAttribute("chatType")) or "SAY"
+    local raw = text:match("^!(.+)$")
+    if raw then
+        asTyped[raw] = now()
+        editBox:SetText(raw)
+        return
+    end
+    local out = prepare(nil, text, ct)
+    if out and out ~= text then editBox:SetText(out) end
+end
+
 -- the old SendChatMessage and (newer game clients) C_ChatInfo.SendChatMessage, which the chat box uses
 local function hookedSend(msg, ...)
+    hits.send = hits.send + 1
     msg = prepare(origSend, msg, ...)
     sending = true
     local r = { pcall(origSend, msg, ...) }
@@ -133,6 +167,7 @@ local function hookedSend(msg, ...)
     return unpack(r, 2)
 end
 local function hookedCSend(msg, ...)
+    hits.csend = hits.csend + 1
     msg = prepare(origCSend, msg, ...)
     sending = true
     local r = { pcall(origCSend, msg, ...) }
@@ -410,6 +445,11 @@ SlashCmdList["TWIZTRANSLATE"] = function(input)
         Print(c:lower() .. ": " .. onoff(DB.channels[c]))
     elseif cmd == "status" then
         status()
+    elseif cmd == "debug" then
+        status()
+        Print(("hooks: chat box %s, SendChatMessage %s, C_ChatInfo.SendChatMessage %s"):format(
+            NS.hookedParse or "|cffff6060none|r", origSend and "yes" or "no", origCSend and "yes" or "no"))
+        Print(("lines seen since login: chat box %d, SendChatMessage %d, C_ChatInfo %d   (type a line, then /tt debug again)"):format(hits.parse, hits.send, hits.csend))
     else
         help()
     end
@@ -451,6 +491,10 @@ f:SetScript("OnEvent", function(self, event, name)
     if C_ChatInfo and C_ChatInfo.SendChatMessage then
         origCSend = C_ChatInfo.SendChatMessage
         C_ChatInfo.SendChatMessage = hookedCSend
+    end
+    if hooksecurefunc then
+        if ChatEdit_ParseText then hooksecurefunc("ChatEdit_ParseText", afterParse); NS.hookedParse = "ChatEdit_ParseText" end
+        if ChatFrameUtil and ChatFrameUtil.ParseText then hooksecurefunc(ChatFrameUtil, "ParseText", afterParse); NS.hookedParse = (NS.hookedParse or "") .. " ChatFrameUtil.ParseText" end
     end
     if ChatFrame_AddMessageEventFilter then
         for _, e in ipairs(EVENTS) do ChatFrame_AddMessageEventFilter(e, chatFilter) end

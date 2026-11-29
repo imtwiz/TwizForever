@@ -12,6 +12,7 @@ ChatFrame_AddMessageEventFilter = function(e, f) filters[e] = f end
 seterrorhandler = seterrorhandler or function() end
 geterrorhandler = geterrorhandler or function() return function(e) SIM.errors[#SIM.errors + 1] = tostring(e) end end
 TwizTranslateDB = { custom = { ["need a tank"] = "falta tanque" } } -- a 1.0 save: Spanish fixes stored flat
+ChatEdit_ParseText = function(editBox, send) end -- the chat box reads "/p", "/w name"... (Blizzard)
 SIM.LoadAddon(REPO .. "/TwizTranslate", "TwizTranslate")
 SIM.Fire("ADDON_LOADED", "TwizTranslate")
 SIM.Fire("PLAYER_LOGIN")
@@ -20,6 +21,34 @@ assert(TwizTranslateDB.custom["need a tank"] == nil)
 assert(TwizTranslateDB and TwizTranslateDB.enabled, "on by default")
 
 local function say(msg, ct) sent = {}; SendChatMessage(msg, ct or "SAY"); return sent end
+-- 1.1.2: translated right in the chat box after the game parses it, then sent as is
+local box = { text = "", ct = "PARTY" }
+function box:GetText() return self.text end
+function box:SetText(t) self.text = t end
+function box:GetAttribute(k) if k == "chatType" then return self.ct end end
+local function typeAndEnter(t, ct)
+    box.text, box.ct = t, ct or "PARTY"
+    ChatEdit_ParseText(box, 1)
+    sent = {}
+    C_ChatInfo.SendChatMessage(box.text, box.ct)
+    return sent
+end
+local b1 = typeAndEnter("hello how are you")
+L("chat box: " .. b1[1].msg)
+assert(b1[1].msg == "hola cómo estás" and #b1 == 1, "translated in the box, sent once")
+b1 = typeAndEnter("!hi there")
+assert(b1[1].msg == "hi there", "! line from the box goes out as typed")
+box.text = "/cast Fireball"; ChatEdit_ParseText(box, 1)
+assert(box.text == "/cast Fireball", "slash commands untouched")
+box.text = "hello"; ChatEdit_ParseText(box, 0)
+assert(box.text == "hello", "only on Enter")
+local long = {}
+for k = 1, 30 do long[#long + 1] = "i need a healer and a tank for the dungeon" end
+b1 = typeAndEnter(table.concat(long, ", "))
+assert(#b1 >= 2, "long box line split when sent")
+for _, p in ipairs(b1) do assert(#p.msg <= 255) end
+SlashCmdList.TWIZTRANSLATE("debug")
+assert(TwizTranslate.hits.parse > 0 and TwizTranslate.hookedParse)
 -- what the chat box does on a new client
 local function sayNew(msg, ct) sent = {}; C_ChatInfo.SendChatMessage(msg, ct or "SAY"); return sent end
 local n1 = sayNew("hello how are you", "SAY")
