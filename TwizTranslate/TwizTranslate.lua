@@ -13,14 +13,20 @@ local DEFAULTS = {
     showOriginal = true,  -- show what you typed next to your own translated line
     button = true,        -- language button on the chat window
     channels = { SAY = true, YELL = true, PARTY = true, RAID = true, RAID_WARNING = true, GUILD = true, OFFICER = true,
-        WHISPER = true, CHANNEL = true, EMOTE = true, INSTANCE_CHAT = true },
+        WHISPER = true, CHANNEL = true, EMOTE = true, INSTANCE_CHAT = true, BN_WHISPER = true, COMMUNITY = true },
     custom = {},          -- your own phrases per language: custom.fr["english"] = "français"
 }
-local CHAN_NAMES = { "SAY", "YELL", "PARTY", "RAID", "RAID_WARNING", "GUILD", "OFFICER", "WHISPER", "CHANNEL", "EMOTE", "INSTANCE_CHAT" }
+local CHAN_NAMES = { "SAY", "YELL", "PARTY", "RAID", "RAID_WARNING", "GUILD", "OFFICER", "WHISPER", "CHANNEL", "EMOTE", "INSTANCE_CHAT",
+    "BN_WHISPER", "COMMUNITY" }
+-- chat types the game uses that count as one of ours (/tt chan turns them on/off together)
+local CHAN_SAME = { PARTY_LEADER = "PARTY", RAID_LEADER = "RAID", INSTANCE_CHAT_LEADER = "INSTANCE_CHAT", BN_CONVERSATION = "BN_WHISPER",
+    BN_INLINE_TOAST_BROADCAST = "BN_WHISPER", COMMUNITIES_CHANNEL = "COMMUNITY", CLUB = "COMMUNITY" }
 local CHAN_ALIAS = { s = "SAY", say = "SAY", y = "YELL", yell = "YELL", p = "PARTY", party = "PARTY", r = "RAID", raid = "RAID",
     rw = "RAID_WARNING", g = "GUILD", guild = "GUILD", o = "OFFICER", officer = "OFFICER", w = "WHISPER", whisper = "WHISPER",
     tell = "WHISPER", c = "CHANNEL", channel = "CHANNEL", trade = "CHANNEL", general = "CHANNEL", e = "EMOTE", emote = "EMOTE",
-    i = "INSTANCE_CHAT", instance = "INSTANCE_CHAT", bg = "INSTANCE_CHAT" }
+    i = "INSTANCE_CHAT", instance = "INSTANCE_CHAT", bg = "INSTANCE_CHAT",
+    bn = "BN_WHISPER", bnet = "BN_WHISPER", battlenet = "BN_WHISPER", blizzard = "BN_WHISPER", realid = "BN_WHISPER",
+    community = "COMMUNITY", communities = "COMMUNITY", club = "COMMUNITY" }
 local LANG_ALIAS = { es = "es", spanish = "es", ["español"] = "es", espanol = "es", sp = "es",
     fr = "fr", french = "fr", ["français"] = "fr", francais = "fr",
     de = "de", german = "de", deutsch = "de", ger = "de",
@@ -89,6 +95,8 @@ local function typedByPlayer()
     -- only translate what you type, not messages other addons send
     local getActive = ChatEdit_GetActiveWindow or (ChatFrameUtil and ChatFrameUtil.GetActiveWindow)
     if getActive and getActive() then return true end
+    -- any focused text box (the Communities window, a Battle.net whisper box...)
+    if GetCurrentKeyBoardFocus and GetCurrentKeyBoardFocus() then return true end
     for n = 1, (NUM_CHAT_WINDOWS or 10) do
         local eb = _G["ChatFrame" .. n .. "EditBox"]
         if eb and eb.HasFocus and eb:HasFocus() then return true end
@@ -115,9 +123,10 @@ local function prepare(send, msg, chatType, language, target, ...)
         asTyped[msg] = nil
     end
     if DB and DB.enabled and type(msg) == "string" and msg ~= "" then
-        local ct = (chatType or "SAY"):upper()
-        if ct == "PARTY_LEADER" then ct = "PARTY" elseif ct == "RAID_LEADER" then ct = "RAID" elseif ct == "INSTANCE_CHAT_LEADER" then ct = "INSTANCE_CHAT" end
-        if DB.channels[ct] and typedByPlayer() then
+        local ct = tostring(chatType or "SAY"):upper()
+        ct = CHAN_SAME[ct] or ct
+        -- every kind of chat is on unless you turned it off with /tt chan (new kinds the game adds too)
+        if DB.channels[ct] ~= false and typedByPlayer() then
             local raw = msg:match("^!(.+)$")
             if raw then
                 msg = raw -- "!text" goes out exactly as typed
@@ -143,7 +152,8 @@ local function prepare(send, msg, chatType, language, target, ...)
     end
     return msg
 end
-local hits = { parse = 0, send = 0, csend = 0 } -- for /tt debug: which way your client sends chat
+function NS.prepareFor(msg, chatType) return prepare(nil, msg, chatType) end
+local hits = { parse = 0, send = 0, csend = 0, bn = 0, club = 0 } -- for /tt debug: which way your client sends chat
 NS.hits = hits
 
 -- 1.1.2: translate right in the chat box, after the game has read "/p", "/w name" etc. and just before it
@@ -184,6 +194,19 @@ local function hookedCSend(msg, ...)
     return unpack(r, 2)
 end
 
+-- Battle.net whispers (BNSendWhisper(id, text)) and Communities (C_Club.SendMessage(club, stream, text))
+local origBN, origClub
+local function hookedBN(id, msg, ...)
+    hits.bn = hits.bn + 1
+    msg = prepare(nil, msg, "BN_WHISPER")
+    return origBN(id, msg, ...)
+end
+local function hookedClub(club, stream, msg, ...)
+    hits.club = hits.club + 1
+    msg = prepare(nil, msg, "COMMUNITY")
+    return origClub(club, stream, msg, ...)
+end
+
 -- ------------------------------------------------------------------ chat from others -> English line
 local cache, cacheN = {}, 0
 local function gloss(msg)
@@ -221,7 +244,9 @@ NS.chatFilter = chatFilter
 
 local EVENTS = { "CHAT_MSG_SAY", "CHAT_MSG_YELL", "CHAT_MSG_PARTY", "CHAT_MSG_PARTY_LEADER", "CHAT_MSG_RAID",
     "CHAT_MSG_RAID_LEADER", "CHAT_MSG_RAID_WARNING", "CHAT_MSG_GUILD", "CHAT_MSG_OFFICER", "CHAT_MSG_WHISPER",
-    "CHAT_MSG_WHISPER_INFORM", "CHAT_MSG_CHANNEL", "CHAT_MSG_EMOTE", "CHAT_MSG_INSTANCE_CHAT", "CHAT_MSG_INSTANCE_CHAT_LEADER" }
+    "CHAT_MSG_WHISPER_INFORM", "CHAT_MSG_CHANNEL", "CHAT_MSG_EMOTE", "CHAT_MSG_INSTANCE_CHAT", "CHAT_MSG_INSTANCE_CHAT_LEADER",
+    "CHAT_MSG_BN_WHISPER", "CHAT_MSG_BN_WHISPER_INFORM", "CHAT_MSG_BN_CONVERSATION", "CHAT_MSG_COMMUNITIES_CHANNEL",
+    "CHAT_MSG_GUILD_ACHIEVEMENT", "CHAT_MSG_AFK", "CHAT_MSG_DND", "CHAT_MSG_TEXT_EMOTE" }
 
 -- ------------------------------------------------------------------ custom phrases (per language)
 local function norm(s) return (s or ""):lower():gsub("[%p]", function(c) return c == "'" and "'" or " " end):gsub("%s+", " "):gsub("^ ", ""):gsub(" $", "") end
@@ -382,7 +407,7 @@ local function help()
     Print("/tt in  English line under foreign chat   -   /tt orig  show what you typed   -   /tt button  show/hide the button")
     Print("/tt test <english>  preview (/tt test fr <english> for another language)   -   /tt en <foreign text>  what it means")
     Print("/tt add <english> = <translation>  your own fix for the current language   -   /tt del <english>   -   /tt list")
-    Print("/tt chan <say/party/guild/whisper/raid/trade...>  turn one chat type on/off   -   /tt status")
+    Print("/tt chan <say/party/raid/guild/whisper/trade/bnet/community...>  turn one chat type on/off (all on by default)   -   /tt status")
     Print("It's a built-in dictionary with grammar rules, not Google: short, simple sentences work best.")
 end
 
@@ -457,7 +482,7 @@ SlashCmdList["TWIZTRANSLATE"] = function(input)
         status()
         Print(("hooks: chat box %s, SendChatMessage %s, C_ChatInfo.SendChatMessage %s"):format(
             NS.hookedParse or "|cffff6060none|r", origSend and "yes" or "no", origCSend and "yes" or "no"))
-        Print(("lines seen since login: chat box %d, SendChatMessage %d, C_ChatInfo %d   (type a line, then /tt debug again)"):format(hits.parse, hits.send, hits.csend))
+        Print(("lines seen since login: chat box %d, SendChatMessage %d, C_ChatInfo %d, Battle.net %d, Communities %d   (type a line, then /tt debug again)"):format(hits.parse, hits.send, hits.csend, hits.bn, hits.club))
     else
         help()
     end
@@ -500,6 +525,12 @@ f:SetScript("OnEvent", function(self, event, name)
         origCSend = C_ChatInfo.SendChatMessage
         C_ChatInfo.SendChatMessage = hookedCSend
     end
+    if BNSendWhisper then origBN = BNSendWhisper; BNSendWhisper = hookedBN end
+    if C_BattleNet and C_BattleNet.SendWhisper then
+        local o = C_BattleNet.SendWhisper
+        C_BattleNet.SendWhisper = function(id, msg, ...) hits.bn = hits.bn + 1; return o(id, prepare(nil, msg, "BN_WHISPER"), ...) end
+    end
+    if C_Club and C_Club.SendMessage then origClub = C_Club.SendMessage; C_Club.SendMessage = hookedClub end
     if hooksecurefunc then
         if ChatEdit_ParseText then hooksecurefunc("ChatEdit_ParseText", afterParse); NS.hookedParse = "ChatEdit_ParseText" end
         if ChatFrameUtil and ChatFrameUtil.ParseText then hooksecurefunc(ChatFrameUtil, "ParseText", afterParse); NS.hookedParse = (NS.hookedParse or "") .. " ChatFrameUtil.ParseText" end

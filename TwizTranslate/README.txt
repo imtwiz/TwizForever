@@ -1,4 +1,4 @@
-TwizTranslate 1.3.0 - type in English, chat in Spanish, French, German, Chinese, Portuguese, Russian,
+TwizTranslate 1.3.1 - type in English, chat in Spanish, French, German, Chinese, Portuguese, Russian,
 Swedish, Japanese or Korean
 ==========================================================================================================
 
@@ -31,8 +31,10 @@ PICKING THE LANGUAGE (1.1.0)
   /tt russian, /tt swedish, /tt japanese, /tt korean).
   The TwizForever menu has buttons too.
 
-Works in say, yell, party, raid, guild, officer, whispers, trade/general
-channels, emotes and instance chat. Item links, quest links and [names]
+Works in every chat: say, yell, party, raid, raid warning, guild, officer,
+whispers, trade/general/LFG channels, emotes, instance/battleground chat,
+Battle.net (Blizzard friend) whispers and Communities. The English line shows
+up under foreign lines in all of those too. Item links, quest links and [names]
 are never changed.
 
 HOW IT WORKS
@@ -95,11 +97,14 @@ COMMANDS
   /tt del <english>   remove one of your fixes (current language)
   /tt list            your fixes, all languages
   /tt chan party      turn one chat type on/off (say, yell, party, raid,
-                      guild, officer, whisper, trade, emote, instance)
+                      guild, officer, whisper, trade, emote, instance,
+                      bnet, community) - all are on to start with
   /tt status          what's on
   /tt debug           which way your game sends chat (if lines aren't translated)
   !text               start a line with ! to send it exactly as typed
 
+1.3.1  Translates in every kind of chat, including Battle.net (Blizzard friend) whispers
+       and Communities; English line under foreign Battle.net / Community chat too.
 1.3.0  Swedish, Japanese and Korean, both ways (Japanese and Korean chat now gets an
        English line instead of being left alone). Better "have never seen", "this".
 1.2.0  Portuguese and Russian, both ways. Japanese and Korean chat no longer get a

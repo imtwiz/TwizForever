@@ -206,6 +206,22 @@ assert(s[1].msg == "우리는 탱커와 힐러가 필요해요", s[1].msg)
 s = say("i think the cave is north")
 assert(s[1].msg == "저는 동굴이 북쪽이라고 생각해요", s[1].msg)
 SlashCmdList.TWIZTRANSLATE("lang es")
+-- 1.3.1: every kind of chat - party/raid/guild through the chat box, Battle.net whispers, Communities
+for _, ct in ipairs({ "PARTY", "RAID", "RAID_WARNING", "GUILD", "OFFICER", "WHISPER", "CHANNEL", "INSTANCE_CHAT", "BN_WHISPER" }) do
+    local r = typeAndEnter("thank you", ct)
+    assert(r[1].msg == "gracias", ct .. ": " .. tostring(r[1].msg))
+end
+assert(TwizTranslate.prepareFor, "prepareFor exported")
+assert(TwizTranslate.prepareFor("thank you", "BN_WHISPER") == "gracias")
+assert(TwizTranslate.prepareFor("thank you", "COMMUNITIES_CHANNEL") == "gracias")
+assert(TwizTranslate.prepareFor("thank you", "SOME_NEW_KIND") == "gracias", "new chat kinds are on")
+SlashCmdList.TWIZTRANSLATE("chan bnet")
+assert(TwizTranslate.prepareFor("thank you", "BN_WHISPER") == "thank you", "bnet turned off")
+SlashCmdList.TWIZTRANSLATE("chan bnet")
+assert(filters.CHAT_MSG_BN_WHISPER and filters.CHAT_MSG_COMMUNITIES_CHANNEL and filters.CHAT_MSG_PARTY_LEADER, "filters on every chat event")
+local _, outBn = filters.CHAT_MSG_BN_WHISPER(nil, "CHAT_MSG_BN_WHISPER", "gracias por el grupo", "Friend")
+assert(outBn and outBn:find("thanks for the group", 1, true), "English line under Battle.net whispers")
+L("every chat kind ok")
 -- a French line isn't translated again when you're set to Spanish
 s = say("merci pour le groupe")
 assert(s[1].msg == "merci pour le groupe")
