@@ -130,6 +130,18 @@ SlashCmdList.TWIZTRANSLATE("lang zh")
 s = say("where is the auction house?", "PARTY")
 L("chinese: " .. s[1].msg)
 assert(s[1].msg == "拍卖行在哪里？")
+-- 1.2.0: Portuguese and Russian
+SlashCmdList.TWIZTRANSLATE("lang pt")
+s = say("can you help me with this quest?", "PARTY")
+L("portuguese: " .. s[1].msg)
+assert(s[1].msg == "você pode me ajudar com essa missão?")
+SlashCmdList.TWIZTRANSLATE("russian")
+s = say("can you help me with this quest?", "PARTY")
+L("russian: " .. s[1].msg)
+assert(s[1].msg == "можешь мне помочь с этим квестом?")
+s = say("do you have a big sword?", "PARTY")
+assert(s[1].msg == "у тебя есть большой меч?")
+SlashCmdList.TWIZTRANSLATE("lang zh")
 -- the button: menu picks a language, right-click turns it off/on
 TwizTranslateLangButton:GetScript("OnClick")(TwizTranslateLangButton, "LeftButton")
 assert(TwizTranslateLangMenu and TwizTranslateLangMenu:IsShown(), "menu opens")
@@ -151,6 +163,17 @@ local _, outDe = f(nil, "CHAT_MSG_SAY", "ich brauche einen Heiler", "Hans")
 assert(outDe and outDe:find("I need a healer", 1, true))
 local _, outZh = f(nil, "CHAT_MSG_SAY", "谢谢组队", "Li")
 assert(outZh and outZh:find("thanks for the group", 1, true))
+local _, outPt = f(nil, "CHAT_MSG_SAY", "valeu pelo grupo galera", "Joao")
+L("incoming pt: " .. tostring(outPt))
+assert(outPt and outPt:find("thanks for the group", 1, true))
+local _, outRu = f(nil, "CHAT_MSG_SAY", "привет, кто в группу?", "Ivan")
+L("incoming ru: " .. tostring(outRu))
+assert(outRu and outRu:find("anyone want to group", 1, true))
+-- Japanese and Korean aren't ours: no garbled English line
+local b1, outJa = f(nil, "CHAT_MSG_SAY", "ありがとう、またね", "Kenji")
+assert(outJa == nil, "Japanese left alone")
+local b2, outKo = f(nil, "CHAT_MSG_SAY", "안녕하세요 파티 구해요", "Minho")
+assert(outKo == nil, "Korean left alone")
 -- a French line isn't translated again when you're set to Spanish
 s = say("merci pour le groupe")
 assert(s[1].msg == "merci pour le groupe")
@@ -174,7 +197,7 @@ local lines = { "lfg deadmines", "I'm level 20, anyone want to group?", "brb", "
     "What's up guys? Need 1 more dps for SFK", "my bags are full lol", "can someone summon me?", "i'm sorry, my bad",
     "Selling [Thing] cheap, whisper me", "we wiped :(", "u ready?", "is it far from here", "", "?", "...", "123",
     "I've got 2 quests to turn in at the inn", "They're not here yet", "Could you open trade please" }
-for _, code in ipairs({ "es", "fr", "de", "zh" }) do
+for _, code in ipairs({ "es", "fr", "de", "zh", "pt", "ru" }) do
     for _, l in ipairs(lines) do
         local r = TwizTranslate.T.To(l, code)
         assert(type(r) == "string", code .. " translated: " .. l)

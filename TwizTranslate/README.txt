@@ -1,26 +1,30 @@
-TwizTranslate 1.1.2 - type in English, chat in Spanish, French, German or Chinese
-=================================================================================
+TwizTranslate 1.2.0 - type in English, chat in Spanish, French, German, Chinese, Portuguese or Russian
+=========================================================================================================
 
 Type in English like you always do. Your message goes out in the language you
-picked. When someone writes in Spanish, French, German or Chinese, an English
-line shows up next to it:
+picked. When someone writes in Spanish, French, German, Chinese, Portuguese or
+Russian, an English line shows up next to it:
 
   You type:      can you help me with this quest?
   Spanish:       ¿puedes ayudarme con esta misión?
   French:        tu peux m'aider avec cette quête?
   German:        kannst du mir mit dieser Quest helfen?
   Chinese:       你能帮我和这个任务吗？
+  Portuguese:    você pode me ajudar com essa missão?
+  Russian:       можешь мне помочь с этим квестом?
 
   They write:    salut, quelqu'un veut grouper pour le donjon ?
   Your chat:     salut, quelqu'un veut grouper pour le donjon ?  [EN: hi, anyone want to group for the dungeon?]
 
 PICKING THE LANGUAGE (1.1.0)
   A small button sits on top of your chat window, showing ES / FR / DE / ZH
-  or Off. Click it and pick: English (off), Spanish, French, German, Chinese.
+  PT / RU or Off. Click it and pick: English (off), Spanish, French, German,
+  Chinese, Portuguese, Russian.
   Right-click it to turn translating on/off. Shift-drag it to move it.
   While you type, the chat box shows "-> Spanish" (or the language you picked).
-  Same thing by command: /tt lang es | fr | de | zh | off  (or /tt spanish,
-  /tt french, /tt german, /tt chinese). The TwizForever menu has buttons too.
+  Same thing by command: /tt lang es | fr | de | zh | pt | ru | off  (or /tt spanish,
+  /tt french, /tt german, /tt chinese, /tt portuguese, /tt russian).
+  The TwizForever menu has buttons too.
 
 Works in say, yell, party, raid, guild, officer, whispers, trade/general
 channels, emotes and instance chat. Item links, quest links and [names]
@@ -40,6 +44,11 @@ HOW IT WORKS
     Chinese - measure words (一个, 一把), 了 for the past, 不/没, 吗 for
               yes/no questions, question words where Chinese puts them
               (邮箱在哪里), 20级
+    Portuguese - Brazilian: você with he/she verb forms, o/a, gender and plurals
+              (-ão -> -ões), "me ajuda" pronoun order, do/da/no/na, gostar de
+    Russian - noun cases (меч, меча, мечом...), adjective endings, no word for
+              "is" (я готов), у меня есть / мне нужен / мне нравится, finished vs
+              ongoing verbs (убил, помоги, буду помогать), через 5 минут
   Chat shorthand works too (lfg, wts, brb, ty, u, ur, pls...).
   Short, simple sentences come out best. Words it doesn't know (names,
   zones, slang) are left as they are.
@@ -48,6 +57,11 @@ HOW IT WORKS
   own chat, that's your client's font - the person you're talking to (on a
   Chinese client) sees them fine, and your line still shows what you typed.
 
+  Only those six languages get an English line. Japanese and Korean are left
+  alone (they share some characters with Chinese, so 1.1 sometimes showed a
+  garbled line for them). Portuguese and Spanish are told apart by their own
+  words (não, você, valeu... vs no, tú, gracias...).
+
   It only translates what YOU type in the chat box - messages other addons
   send are left alone. Lines that are already in one of the four languages
   aren't translated again. Long translations are split into two messages if
@@ -55,13 +69,13 @@ HOW IT WORKS
 
 COMMANDS
   /tt                 translating what you type on/off
-  /tt lang es|fr|de|zh|off   pick the language
+  /tt lang es|fr|de|zh|pt|ru|off   pick the language
   /tt in              English line under foreign chat on/off
   /tt orig            show what you typed next to your own line on/off
   /tt button          show/hide the language button on the chat window
   /tt test <english>  preview a translation (nothing is sent)
   /tt test fr <english>   preview in another language
-  /tt en <foreign>    what a Spanish/French/German/Chinese line means
+  /tt en <foreign>    what a line in one of the six languages means
   /tt add <english> = <translation>   your own fix for the current language,
                       used before anything else, e.g. /tt add need a tank = falta tanque
   /tt del <english>   remove one of your fixes (current language)
@@ -72,6 +86,8 @@ COMMANDS
   /tt debug           which way your game sends chat (if lines aren't translated)
   !text               start a line with ! to send it exactly as typed
 
+1.2.0  Portuguese and Russian, both ways. Japanese and Korean chat no longer get a
+       garbled English line.
 1.1.2  Translates right in the chat box when you press Enter (after /p, /w name...),
        so it works however your game client sends chat. /tt debug shows which way
        your client sends lines.

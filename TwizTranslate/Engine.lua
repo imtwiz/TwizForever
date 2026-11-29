@@ -10,7 +10,7 @@ NS.T = T
 local tinsert, concat = table.insert, table.concat
 local us, lower, strip = U.us, U.lower, U.strip
 
-T.ORDER = { "es", "fr", "de", "zh" }
+T.ORDER = { "es", "fr", "de", "zh", "pt", "ru" }
 
 -- ------------------------------------------------------------------ English side (shared)
 local ENGFORM = {}   -- "went" -> { "go", "past" }
@@ -278,6 +278,7 @@ local function translateClause(words, out)
     local clauseStart = true
     local possessor
     local pendingSubj -- German questions: "kannst du" - the pronoun goes after the verb
+    local subjNP -- out index of a noun-phrase subject
     local subVerbEnd = false -- German "dass/weil/wenn ...": the verb goes to the end
 
     local function emit(s, kind, extra)
@@ -300,6 +301,7 @@ local function translateClause(words, out)
     -- question order took the subject ("can you", "are you", "do you"): set it, and say it if the language does
     local function invert(p, k, guys)
         subj, subjPl = p, (p == 4 or p == 5 or p == 6)
+        if k == "she" then subjG = "f" elseif k == "it" and L.itG then subjG = L.itG end
         if L.dropSubj then return end
         local s = pronounFor(p, k, guys)
         if L.qInvert then pendingSubj = s
@@ -309,7 +311,10 @@ local function translateClause(words, out)
         if pendingSubj then emit(pendingSubj, "subj"); pendingSubj = nil end
     end
     -- the verb (and its "no"/"ne...pas"/"nicht"/"不"); tail = second part (participle, separable prefix)
+    local auxKind -- "fut" / "modal" right before an infinitive
     local function emitVerb(s, vk, tail, tense)
+        if vk == "inf" and L.inf then s = L.inf(s, auxKind) end
+        if tense == "fut" or tense == "modal" then auxKind = tense elseif vk ~= "inf" then auxKind = nil end
         local post
         if neg then
             local pre
@@ -332,8 +337,25 @@ local function translateClause(words, out)
     local curEn
     local function emitConj(inf, form)
         if nextInf then nextInf = false; return emitVerb(inf, "inf") end
+        local imp = L.impersonal and L.impersonal[curEn or ""]
+        if imp and not cond and not past and (form == "base" or form == "s") then
+            local person = subj or ((form == "s") and 3 or 1)
+            local npe = (not subjIdx) and subjNP and out[subjNP]
+            if npe and npe.regen and L.impersonalNoun and L.impersonalNoun[curEn] then
+                local how = L.impersonalNoun[curEn]
+                npe.s = (how.pre or "") .. npe.regen(how.case)
+                local idx = emitVerb(how.word, "conj")
+                out[idx].impersonal = true
+                return idx
+            end
+            if subjIdx and out[subjIdx] then out[subjIdx].s = "" end
+            local idx = emitVerb(imp[person] or imp[1], "conj")
+            out[idx].impersonal = true
+            return idx
+        end
         if form == "ing" then
             if L.ger then return emitVerb(L.ger(inf), "ger") end
+            if subj then local s2, t2 = L.conj(inf, subj); return emitVerb(s2, "conj", t2) end
             return emitVerb(inf, "inf")
         end
         local person = subj
@@ -393,6 +415,20 @@ local function translateClause(words, out)
                 while out[at] and (out[at].kind == "subj" or out[at].kind == "pron") do at = at + 1 end
                 tinsert(out, at, { s = pron, kind = "pron" })
                 for z = at + 1, #out do if out[z].kind == "negpost" then local np = table.remove(out, z); tinsert(out, #out + 1, np); break end end
+                return
+            end
+            emit(pron, "pron")
+            return
+        end
+        if mode == "pt" then
+            local pron = L.obj[k]
+            if v then
+                if L.objAfter[k] then tinsert(out, lastVerb + 1, { s = pron, kind = "pron" }); return end
+                if v.kind == "phrase" and v.vk == "inf" then
+                    local a, b = v.s:match("^(.*) (%S+)$")
+                    if a then v.s = a .. " " .. pron .. " " .. b; return end
+                end
+                tinsert(out, lastVerb, { s = pron, kind = "pron" }); lastVerb = lastVerb + 1
                 return
             end
             emit(pron, "pron")
@@ -500,14 +536,21 @@ local function translateClause(words, out)
         -- German case: after a verb -> accusative, after mit/von/zu... -> dative
         local case = "nom"
         local pv = out[#out]
-        if pv and pv.kind == "prep" then
+        if pv and pv.kind == "prep" and L.prepCase then
+            case = L.prepCase[pv.en or ""] or "acc"
+        elseif pv and pv.kind == "prep" then
             case = (L.datPreps and L.datPreps[pv.en or ""]) and "dat" or "acc"
         elseif pv and pv.kind == "phrase" then
             case = "acc"
+        elseif pv and pv.kind == "wh" and pv.wh == "how" and L.howManyCase then
+            case = L.howManyCase
+        elseif pv and (pv.kind == "conj" or pv.kind == "wh" or pv.kind == "subj") then
+            case = "nom"
         elseif lastVerb and out[lastVerb] and not out[lastVerb].be then
             local DAT_NP = { help = 1, follow = 1, thank = 1, answer = 1, trust = 1, believe = 1, listen = 1 }
-            case = DAT_NP[out[lastVerb].en or ""] and "dat" or "acc"
+            case = out[lastVerb].impersonal and "nom" or DAT_NP[out[lastVerb].en or ""] and "dat" or "acc"
         end
+        local function build(case)
         local parts = {}
         local detKind
         if quant then
@@ -515,7 +558,7 @@ local function translateClause(words, out)
                 tinsert(pre, 1, { L.quantWord or quant.x })
                 if not det and not poss and not num then det = "the" end
             else
-                parts[#parts + 1] = L.adj(quant.x, g, plural, false, { case = case, quant = true })
+                parts[#parts + 1] = L.adj(quant.x, g, plural, false, { case = case, quant = true, anim = head.anim })
                 if L.quantNoDet and plural and det == "the" then det = nil
                 elseif not det and not poss and not num and not L.quantNoDet then det = "the" end
             end
@@ -531,19 +574,23 @@ local function translateClause(words, out)
         end
         for _, a in ipairs(pre) do
             if a[2] then parts[#parts + 1] = a[2] end
-            parts[#parts + 1] = L.adj(a[1], g, plural, true, { det = detKind, case = case, attr = true })
+            parts[#parts + 1] = L.adj(a[1], g, plural, true, { det = detKind, case = case, attr = true, anim = anim, num = num })
         end
         local hs
+        local anim = head.anim
         if head.keep then hs = head.x
+        elseif L.nounForm then hs = L.nounForm(head, plural, case, num)
         elseif plural then hs = head.pl or L.plural(head.x, head) else hs = head.x end
         if case == "dat" and plural and L.datPlural then hs = L.datPlural(hs) end
-        if #nouns == 2 then hs = L.compound(nouns[1][1].x, hs) end
+        if #nouns == 2 then hs = L.compound(nouns[1][1].x, hs, nouns[1][1]) end
         parts[#parts + 1] = hs
         for _, a in ipairs(post) do
             if a[2] then parts[#parts + 1] = a[2] end
             parts[#parts + 1] = L.adj(a[1], g, plural, false, { det = detKind, case = case })
         end
-        local np = concat(parts, L.npJoin or " ")
+        return concat(parts, L.npJoin or " ")
+        end
+        local np = build(case)
         if possessor then np = L.possessor(np, possessor); possessor = nil end
         -- personal "a": "maté al jefe"
         local hk = nouns[#nouns][3]
@@ -552,8 +599,8 @@ local function translateClause(words, out)
             and (det == "the" or det == "this" or det == "that" or poss) and ANIM[hk or ""] and not quant then
             np = "a " .. np
         end
-        emit(np, "noun", { g = g, pl = plural })
-        if not subj and not lastVerb then subjG, subjPl = g, plural; subj = plural and 5 or 3; subjIdx = nil end
+        local npIdx = emit(np, "noun", { g = g, pl = plural, regen = build })
+        if not subj and not lastVerb then subjG, subjPl = g, plural; subj = plural and 5 or 3; subjIdx = nil; subjNP = npIdx end
         clauseStart = false
         return j
     end
@@ -605,6 +652,8 @@ local function translateClause(words, out)
             end
             if k == "you" and (nx == "guys" or nx == "all") then p = 6; guys = true end
             subj, subjPl = p, (p == 4 or p == 5 or p == 6)
+            if k == "it" and L.itG then subjG = L.itG end
+            if k == "she" then subjG = "f" end
             local x = pronounFor(p, k, guys)
             local drop = L.dropSubj and (k ~= "he" and k ~= "she" and k ~= "they" and not guys)
             if k == "it" and L.dropSubj then x = "" end
@@ -656,7 +705,7 @@ local function translateClause(words, out)
             for z = #out, 1, -1 do if out[z].kind == "wh" then wherePrev = out[z].wh == "where" or out[z].wh == "how"; break end end
             local tense = (form == "past") and "imperf" or nil
             if after == "going" and w(j + 1) == "to" then
-                emitVerb(L.future(person, tense), "conj")
+                emitVerb(L.future(person, tense), "conj", nil, "fut")
                 nextInf = true
                 i = j + 1
             elseif afterForm == "ing" and afterV then
@@ -753,8 +802,9 @@ local function translateClause(words, out)
                 if w(j + 1) == "to" then
                     emitVerb(L.haveTo(person), "conj"); nextInf = true; i = j + 1
                 else
-                    local s, tail = L.conj(HAVE, person)
-                    emitVerb(s, "conj", tail); i = j
+                    curEn = "have"; subj = subj or person
+                    emitConj(HAVE, "base"); curEn = nil
+                    i = j
                 end
             elseif after == "been" then
                 local av2, af2 = verbOf(w(j + 1) or "")
@@ -773,8 +823,10 @@ local function translateClause(words, out)
                 out[lastVerb].en = av.en
                 i = j
             else
+                curEn = "have"
                 if k == "having" then emitConj(HAVE, "ing")
                 else emitConj(HAVE, k == "had" and "past" or (k == "has" and "s" or "base")) end
+                curEn = nil
                 if lastVerb and out[lastVerb] then out[lastVerb].en = "have" end
             end
         elseif k == "do" or k == "does" or k == "did" then
@@ -859,6 +911,10 @@ local function translateClause(words, out)
             clauseStart = true -- "where are you" - question order follows
         elseif (k == "so" or k == "too" or k == "very" or k == "really") and nx and ADJ[nx] and not nounOf(w(i + 2) or "") then
             emit(L.intens[k], "adv")
+        elseif INDEFKEYS[k] and nx and (isVerbish(nx) or BE[nx]) and not MODAL[nx] and not L.dropSubj and L.indef[k] then
+            subj = (k == "everyone" or k == "everybody") and 5 or 3
+            subjIdx = emit(L.indef[k], "subj")
+            clauseStart = false
         elseif k == "each" and not (nx and nounOf(nx)) then
             emit(L.w.each, "word")
         elseif k == "too" and not nx then
@@ -931,9 +987,11 @@ local function translateClause(words, out)
                 local x = WORD[k]
                 local kind = PREPS[k] and "prep" or "word"
                 if k == "for" and nx and words[i + 1] and words[i + 1].num then x = L.w.during end
+                local enK = k
                 if (k == "on" or k == "in" or k == "at") and L.w.at then x = L.w.at end
+                if k == "in" and words[i + 1] and words[i + 1].num and L.w.in_time then x = L.w.in_time; enK = "in_time" end
                 if k == "when" and L.w.when_conj and not clauseStart then x = L.w.when_conj end
-                if x ~= "" then emit(x, kind, { en = k, barrier = L.subVerbEnd and (k == "because" or k == "if" or (k == "when" and not clauseStart) or k == "but" or k == "and" or k == "or") or nil }) end
+                if x ~= "" then emit(x, kind, { en = enK, barrier = L.subVerbEnd and (k == "because" or k == "if" or (k == "when" and not clauseStart) or k == "but" or k == "and" or k == "or") or nil }) end
                 if L.subVerbEnd and (k == "because" or k == "if" or (k == "when" and not clauseStart)) then subVerbEnd = true end
                 if k == "and" or k == "or" or k == "but" or k == "because" or k == "so" or k == "if" or k == "when" then
                     if k ~= "and" and k ~= "or" then subj = nil; subjIdx = nil end
@@ -1357,7 +1415,9 @@ end
 function T.Detect(msg)
     if not msg or msg == "" then return nil end
     local clean = msg:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|H.-|h(.-)|h", ""):gsub("%[.-%]", "")
-    if U.hasCJK(clean) and NS.LANGS.zh then return "zh" end
+    if U.hasKana(clean) or U.hasHangul(clean) then return nil end -- Japanese / Korean: not ours
+    if U.isChinese(clean) and NS.LANGS.zh then return "zh" end
+    if U.hasCyrillic(clean) then return NS.LANGS.ru and "ru" or nil end
     local words = {}
     for word in clean:gmatch("[%a\128-\255']+") do words[#words + 1] = lower(word) end
     if #words == 0 then return nil end

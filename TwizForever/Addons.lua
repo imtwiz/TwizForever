@@ -170,7 +170,7 @@ NS.ADDONS = {
     },
     {
         name = "TwizTranslate", slash = "TWIZTRANSLATE", cmd = "/tt", icon = "Interface\\Icons\\INV_Misc_Book_09",
-        blurb = "Type in English and your chat goes out in Spanish, French, German or Chinese (button on the chat window picks it); foreign chat from others gets an English line. Built-in dictionaries and grammar (no internet in the game). Start a line with ! to send it as typed.",
+        blurb = "Type in English and your chat goes out in Spanish, French, German, Chinese, Portuguese or Russian (button on the chat window picks it); foreign chat from others gets an English line. Built-in dictionaries and grammar (no internet in the game). Start a line with ! to send it as typed.",
         db = function() return TwizTranslateDB end,
         settings = {
             { "Translate what you type", function(d) return NotFalse(d.enabled) end, function(on) return on and "on" or "off" end },
@@ -178,7 +178,8 @@ NS.ADDONS = {
             { "Show what you typed next to your line", function(d) return NotFalse(d.showOriginal) end, flip("orig") },
             { "Language button on the chat window", function(d) return NotFalse(d.button) end, flip("button") },
         },
-        actions = { { "Spanish", "lang es" }, { "French", "lang fr" }, { "German", "lang de" }, { "Chinese", "lang zh" }, { "Status", "status" } },
+        actions = { { "Spanish", "lang es" }, { "French", "lang fr" }, { "German", "lang de" }, { "Chinese", "lang zh" },
+            { "Portuguese", "lang pt" }, { "Russian", "lang ru" }, { "Off (English)", "lang off" } },
     },
     {
         name = "TwizErrors", slash = "TWIZERRORS", cmd = "/terr", icon = "Interface\\Icons\\Spell_Holy_Silence",
