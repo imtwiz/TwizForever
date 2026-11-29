@@ -236,7 +236,7 @@ local function chatFilter(self, event, msg, author, ...)
     end
     if DB.incoming then
         local g = gloss(msg)
-        if g then return false, msg .. "  |cff8fd0ff[EN: " .. g .. "]|r", author, ... end
+        if g then return false, msg .. "  |cff8fd0ff(" .. g .. ")|r", author, ... end
     end
     return false
 end

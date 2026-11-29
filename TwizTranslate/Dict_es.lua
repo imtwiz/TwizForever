@@ -1380,6 +1380,17 @@ P.irregular = {
 
 -- Spanish chat -> English, for the gloss under other players' messages (checked before anything else)
 P.rev = [[
+estas loco = you're crazy
+estás loco = you're crazy
+estas loca = you're crazy
+estás loca = you're crazy
+estas = you're
+estás = you're
+está = is
+estoy = I'm
+estamos = we're
+estan = they're
+están = they're
 hola = hi
 buenas = hi
 buenos días = good morning

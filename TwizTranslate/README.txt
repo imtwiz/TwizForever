@@ -1,4 +1,4 @@
-TwizTranslate 1.3.1 - type in English, chat in Spanish, French, German, Chinese, Portuguese, Russian,
+TwizTranslate 1.3.2 - type in English, chat in Spanish, French, German, Chinese, Portuguese, Russian,
 Swedish, Japanese or Korean
 ==========================================================================================================
 
@@ -18,7 +18,7 @@ shows up next to it:
   Korean:        이 퀘스트를 도와줄 수 있어요?
 
   They write:    salut, quelqu'un veut grouper pour le donjon ?
-  Your chat:     salut, quelqu'un veut grouper pour le donjon ?  [EN: hi, anyone want to group for the dungeon?]
+  Your chat:     salut, quelqu'un veut grouper pour le donjon ?  (hi, anyone want to group for the dungeon?)
 
 PICKING THE LANGUAGE (1.1.0)
   A small button sits on top of your chat window, showing ES / FR / DE / ZH
@@ -103,6 +103,9 @@ COMMANDS
   /tt debug           which way your game sends chat (if lines aren't translated)
   !text               start a line with ! to send it exactly as typed
 
+1.3.2  The English line for other people's chat is in ( ) like your own. Short chat
+       without accents is recognised (estas loco lol -> you're crazy lol); lol, xd,
+       ok... no longer count for or against a language.
 1.3.1  Translates in every kind of chat, including Battle.net (Blizzard friend) whispers
        and Communities; English line under foreign Battle.net / Community chat too.
 1.3.0  Swedish, Japanese and Korean, both ways (Japanese and Korean chat now gets an

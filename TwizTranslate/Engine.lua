@@ -1428,16 +1428,20 @@ local function markerSet(Lg)
 end
 
 -- English word we know about? (any language pack's tables or the shared English lists)
+-- returns 1 for a plain English word, 2 for one that only looks English by its ending (could be foreign: estas)
 local function isEnglishWord(ew)
-    if SUBJ[ew] or DET[ew] or POSSKEYS[ew] or BE[ew] or MODAL[ew] or EXPAND[ew] or ENGFORM[ew] or ENGVERB[ew] then return true end
+    if SUBJ[ew] or DET[ew] or POSSKEYS[ew] or BE[ew] or MODAL[ew] or EXPAND[ew] or ENGFORM[ew] or ENGVERB[ew] then return 1 end
     local t = buildLang(NS.LANGS.es)
-    if t.WORD[ew] or t.NOUN[ew] or t.VERB[ew] or t.ADJ[ew] or t.PHRASE1[ew] then return true end
+    if t.WORD[ew] or t.NOUN[ew] or t.VERB[ew] or t.ADJ[ew] or t.PHRASE1[ew] then return 1 end
     local saved = { L, NOUN, ADJ, VERB, WORD, PHRASE, PHRASE1, MULTI, MAXP, CUSTOM }
     use("es")
     local r = nounOf(ew) or verbOf(ew)
     L, NOUN, ADJ, VERB, WORD, PHRASE, PHRASE1, MULTI, MAXP, CUSTOM = unpack(saved)
-    return r and true or false
+    return r and 2 or false
 end
+-- chat noise that says nothing about the language
+local NEUTRAL = { lol = true, lmao = true, rofl = true, xd = true, haha = true, hahaha = true, ok = true, okay = true, gg = true,
+    jaja = true, jajaja = true, kk = true, k = true, omg = true, wtf = true, ty = true, np = true, pls = true, plz = true }
 
 -- which language is this message in? returns "es"/"fr"/"de"/"zh" or nil (English / unknown)
 function T.Detect(msg)
@@ -1453,8 +1457,9 @@ function T.Detect(msg)
     local en = 0
     local enKnown = {}
     for idx, wl in ipairs(words) do
-        local eng = EXPAND[wl] or (not wl:find("'") and isEnglishWord(wl))
-        if not wl:find("[\128-\255]") and eng then en = en + 1; enKnown[idx] = true end
+        local eng = (EXPAND[wl] and 1) or (not wl:find("'") and isEnglishWord(wl))
+        if NEUTRAL[wl] then enKnown[idx] = 3
+        elseif not wl:find("[\128-\255]") and eng then en = en + 1; enKnown[idx] = eng end
     end
     local best, bestScore = nil, 0
     for _, code in ipairs(T.ORDER) do
@@ -1463,12 +1468,15 @@ function T.Detect(msg)
             local R = buildReverse(Lg)
             local mk = markerSet(Lg)
             local not_ = Lg.notMarkers or {}
-            local sp, only = 0, 0
+            local sp, only, enL = 0, 0, en
             for idx, wl in ipairs(words) do
                 local bare = wl:gsub("^[ldjmnstcq]'", "")
-                if (mk[wl] or mk[bare]) and not not_[wl] then sp = sp + 1 end
-                if not enKnown[idx] and (R.word[wl] or R.word[strip(wl)] or R.word[bare]) then only = only + 1 end
+                if (mk[wl] or mk[bare]) and not not_[wl] and not NEUTRAL[wl] then sp = sp + 1 end
+                local known = R.word[wl] or R.word[strip(wl)] or R.word[bare]
+                if known and enKnown[idx] == 2 then enL = enL - 1; only = only + 1 -- "estas": a real word here
+                elseif known and not enKnown[idx] then only = only + 1 end
             end
+            local en = enL
             local accents = 0
             for _, a in ipairs(Lg.accents or {}) do if clean:find(a, 1, true) then accents = 2 break end end
             local score = sp + only * 0.75 + accents

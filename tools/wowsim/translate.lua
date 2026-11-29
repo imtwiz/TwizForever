@@ -106,7 +106,7 @@ local f = filters.CHAT_MSG_SAY
 assert(f, "chat filter registered")
 local _, out = f(nil, "CHAT_MSG_SAY", "necesito un tanque para la banda", "Pepe")
 L("incoming: " .. tostring(out))
-assert(out and out:find("%[EN: I need a tank for the raid%]"))
+assert(out and out:find("%(I need a tank for the raid%)"))
 local block, out2 = f(nil, "CHAT_MSG_SAY", "anyone want to group?", "Bob")
 assert(block == false and out2 == nil, "English left alone")
 -- your own translated line shows what you typed
@@ -221,6 +221,9 @@ SlashCmdList.TWIZTRANSLATE("chan bnet")
 assert(filters.CHAT_MSG_BN_WHISPER and filters.CHAT_MSG_COMMUNITIES_CHANNEL and filters.CHAT_MSG_PARTY_LEADER, "filters on every chat event")
 local _, outBn = filters.CHAT_MSG_BN_WHISPER(nil, "CHAT_MSG_BN_WHISPER", "gracias por el grupo", "Friend")
 assert(outBn and outBn:find("thanks for the group", 1, true), "English line under Battle.net whispers")
+local _, outLoco = filters.CHAT_MSG_WHISPER(nil, "CHAT_MSG_WHISPER", "estas loco lol", "Edward")
+L("incoming whisper: " .. tostring(outLoco))
+assert(outLoco and outLoco:find("(you're crazy lol)", 1, true), "estas loco lol")
 L("every chat kind ok")
 -- a French line isn't translated again when you're set to Spanish
 s = say("merci pour le groupe")
