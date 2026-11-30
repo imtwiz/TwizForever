@@ -1,4 +1,9 @@
-TwizChef 2.0.2 - buys missing cooking ingredients for your best recipes
+TwizChef 2.0.3 - buys missing cooking ingredients for your best recipes
+
+NEW IN 2.0.3
+  The drink (and food) restock never buys anything more than 10 levels below
+  you - no more Sweet Nectar at level 40. If the vendor has nothing that
+  recent, it buys nothing. /chef water 0 turns the drink restock off.
 
 NEW IN 2.0.2
   Fixed an error when the game refuses addons a look at your buffs (it

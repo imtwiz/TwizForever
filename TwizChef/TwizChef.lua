@@ -467,7 +467,7 @@ local function BuildPlan(vendor)
 end
 
 -- Water and food from the vendor: keep db.restockDrink of your best drink (if you
--- use mana) and db.restockFood of your best food. Anything in your bags that's
+-- use mana) and db.restockFood of your best food - only if it's within 10 levels of you. Anything in your bags that's
 -- at least 70% as good counts toward the target.
 local function UsesMana()
     local p = UnitPowerType and UnitPowerType("player")
@@ -502,7 +502,9 @@ AddRestock = function(plan, vendor)
         for id, offer in pairs(vendor) do
             local fi = FoodInfo(id)
             local _, _, _, req = ItemInfo(id)
-            if fi and not fi.buff and (req or 0) <= myLevel and fi[kind] > 0
+            -- 2.0.3: nothing more than 10 levels below you (no Sweet Nectar at 40) - vendors top out at 45
+            local fresh = (req or 0) >= math.min(myLevel - 10, 45)
+            if fi and not fi.buff and fresh and (req or 0) <= myLevel and fi[kind] > 0
                 and (kind == "mana" or fi.mana == 0) then -- food slot: plain food, not mana food
                 if not best or fi[kind] > best then bestID, best = id, fi[kind] end
             end

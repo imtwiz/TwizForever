@@ -2,7 +2,7 @@
 -- quest protection, cook key, eat key, Well Fed reminder.
 local REPO = REPO
 local function item(id, name, vendor, use, req)
-    SIM.items[id] = { name = name, vendor = vendor or 1, classID = 0, subID = 5, quality = 1 }
+    SIM.items[id] = { name = name, vendor = vendor or 1, classID = 0, subID = 5, quality = 1, req = req }
     if use then SIM.tooltips[id] = use end
 end
 -- ingredients
@@ -13,8 +13,22 @@ item(2678, "Mild Spices", 1); SIM.items[2678].classID = 7
 item(2680, "Spiced Wolf Meat", 6, "Restores 61 health over 18 sec. If you spend at least 10 seconds eating you will become well fed and gain 2 Stamina and Spirit for 15 min.")
 item(2681, "Roasted Boar Meat", 6, "Restores 61 health over 18 sec.")
 item(117,  "Tough Jerky", 1, "Restores 61 health over 18 sec.")
-item(1179, "Ice Cold Milk", 1, "Restores 437 mana over 18 sec.")
-item(159,  "Refreshing Spring Water", 1, "Restores 151 mana over 18 sec.")
+item(1179, "Ice Cold Milk", 1, "Restores 437 mana over 18 sec.", 5)
+item(159,  "Refreshing Spring Water", 1, "Restores 151 mana over 18 sec.", 1)
+item(1708, "Sweet Nectar", 1, "Restores 1344 mana over 27 sec.", 25)
+item(1645, "Moonberry Juice", 1, "Restores 1992 mana over 30 sec.", 35)
+-- real required levels for the drinks above
+do
+    local orig = C_Item.GetItemInfo
+    C_Item.GetItemInfo = function(id, ...)
+        local r = { orig(id, ...) }
+        local it = SIM.items[tonumber(id) or tonumber(tostring(id):match("item:(%d+)") or "")]
+        if r[1] and it and it.req then r[5] = it.req end
+        return unpack(r, 1, 14)
+    end
+    GetItemInfo = C_Item.GetItemInfo
+end
+SIM.level = 12
 -- recipes the cooking window would show
 local recipes = {
     [2539] = { name = "Spiced Wolf Meat", out = 2680, reagents = { { 2672, 1 }, { 2678, 1 } } },
@@ -64,3 +78,20 @@ C_UnitAuras.GetAuraDataByIndex = function() error("GetAuraDataByIndex(): Auras c
 local okW, w = pcall(TwizChef.WellFed)
 SIM.log[#SIM.log + 1] = "aura reads refused: WellFed ok=" .. tostring(okW) .. " -> " .. tostring(w)
 SIM.Fire("BAG_UPDATE_DELAYED")
+
+-- 2.0.3: no low-level drinks - at 40 a vendor with only Sweet Nectar (level 25) sells you nothing
+SIM.level = 40
+SIM.calls = {}
+SIM.merchant = { { id = 1708, price = 200, stack = 1 } }
+SIM.OpenMerchant(); SIM.Advance(6); SIM.CloseMerchant()
+local boughtNectar = false
+for _, c in ipairs(SIM.calls) do if c[1] == "BuyMerchantItem" then boughtNectar = true end end
+assert(not boughtNectar, "bought Sweet Nectar at level 40")
+-- ...but Moonberry Juice (35) is fine
+SIM.calls = {}
+SIM.merchant = { { id = 1708, price = 200, stack = 1 }, { id = 1645, price = 400, stack = 1 } }
+SIM.OpenMerchant(); SIM.Advance(8); SIM.CloseMerchant()
+local juice = 0
+for _, c in ipairs(SIM.calls) do if c[1] == "BuyMerchantItem" then assert(c[2] == 2, "bought the nectar"); juice = juice + 1 end end
+assert(juice > 0, "Moonberry Juice restocked")
+SIM.log[#SIM.log + 1] = "level 40: no Sweet Nectar, Moonberry Juice restocked"
