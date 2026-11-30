@@ -86,7 +86,7 @@ function L.nounForm(e, pl, case, num, det, hasAdj)
 end
 
 -- ------------------------------------------------------------------ adjectives
-local IRR_ADJ = { ["liten"] = { "liten", "litet", "små", "lilla" }, ["gammal"] = { "gammal", "gammalt", "gamla", "gamla" },
+local IRR_ADJ = { ["jävla"] = { "jävla", "jävla", "jävla", "jävla" }, ["liten"] = { "liten", "litet", "små", "lilla" }, ["gammal"] = { "gammal", "gammalt", "gamla", "gamla" },
     ["vacker"] = { "vacker", "vackert", "vackra", "vackra" }, ["bra"] = { "bra", "bra", "bra", "bra" },
     ["dålig"] = { "dålig", "dåligt", "dåliga", "dåliga" }, ["blå"] = { "blå", "blått", "blå", "blå" },
     ["ny"] = { "ny", "nytt", "nya", "nya" }, ["fri"] = { "fri", "fritt", "fria", "fria" }, ["redo"] = { "redo", "redo", "redo", "redo" },
@@ -219,7 +219,7 @@ function L.post(s) return (s:gsub("  +", " ")) end
 
 L.markers = [[och är jag du det inte att en ett på med för har kan vill ska tack hej hejsan ja nej vad var hur varför någon
 alla grupp grupper behöver söker letar instans uppdrag helare mig dig oss dem de han hon vi ses imorgon idag ikväll
-här där nu sen också mycket bra okej hälsningar tjena tja mvh snälla hjälp hjälpa kom gå vänta så kanske bara ingen inga]]
+här där nu sen också mycket bra okej fan jävla jävlar helvete skit käften hälsningar tjena tja mvh snälla hjälp hjälpa kom gå vänta så kanske bara ingen inga]]
 L.notMarkers = { en = true, on = true, har = false, ja = false, det = false, kan = true, is = true, hej = false, bra = false, du = false, var = true, men = true, de = true, i = true, ha = true, sen = true, kom = true }
 L.accents = { "å", "Å" }
 

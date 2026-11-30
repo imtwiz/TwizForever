@@ -7,6 +7,25 @@ local P = {}
 NS.PACKS.ko = P
 
 P.phrases = [[
+kiss my ass = 엿이나 먹어
+don't be a pussy = 쫄지 마
+do not be a pussy = 쫄지 마
+stop being a pussy = 그만 쫄아
+what the fuck = 뭐야 씨발
+holy shit = 헐 대박
+oh shit = 아 씨
+fuck you = 엿 먹어
+fuck off = 꺼져
+fuck this = 다 엿이나 먹어
+son of a bitch = 개새끼
+damn it = 젠장
+shut up = 닥쳐
+stfu = 닥쳐
+bullshit = 개소리
+fuck = 씨발
+shit = 젠장
+piece of shit = 쓰레기
+go to hell = 지옥에나 가
 thank you very much = 정말 감사합니다
 thank you so much = 정말 고마워요
 thanks a lot = 정말 고마워요
@@ -287,6 +306,21 @@ all day = 하루 종일
 ]]
 
 P.nouns = [[
+loot 전리품 개
+dick 좆 개
+cock 좆 개
+ass 엉덩이 개
+butt 엉덩이 개
+asshole 개새끼 명
+cunt 씨발년 명
+pussy 보지 개
+bitch 개년 명
+whore 창녀 명
+bastard 새끼 명
+motherfucker 씨발놈 명
+dumbass 병신 명
+shithead 쓰레기 명
+shit 똥 -
 sword 검 자루
 axe 도끼 자루
 mace 둔기 자루
@@ -632,6 +666,8 @@ kind 종류 개
 ]]
 
 P.adjs = [[
+fucking 씨발
+freaking 존나
 good 좋다
 bad 나쁘다
 great 대단하다
@@ -788,6 +824,7 @@ drunk 취했다
 ]]
 
 P.verbs = [[
+kiss 키스하다
 be 있다
 have 있다
 do 하다
@@ -1164,6 +1201,24 @@ P.irregular = {}
 
 -- Korean chat -> English (checked before anything else)
 P.rev = [[
+씨발 = fuck
+시발 = fuck
+ㅅㅂ = fuck
+ㅆㅂ = fuck
+개새끼 = son of a bitch
+ㄱㅅㄲ = son of a bitch
+병신 = dumbass
+ㅂㅅ = dumbass
+존나 = fucking
+ㅈㄴ = fucking
+꺼져 = fuck off
+닥쳐 = shut up
+개소리 = bullshit
+젠장 = damn
+미친 = crazy
+ㅁㅊ = crazy
+ㅗ = (middle finger)
+쓰레기 = trash
 안녕하세요 = hello
 안녕 = hi
 ㅎㅇ = hi

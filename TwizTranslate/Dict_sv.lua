@@ -7,6 +7,25 @@ local P = {}
 NS.PACKS.sv = P
 
 P.phrases = [[
+kiss my ass = kyss mig i röven
+don't be a pussy = var inte en mes
+do not be a pussy = var inte en mes
+stop being a pussy = sluta vara en mes
+what the fuck = vad fan
+holy shit = jävlar
+oh shit = åh fan
+fuck you = dra åt helvete
+fuck off = stick
+fuck this = skit i det här
+son of a bitch = horunge
+damn it = fan också
+shut up = håll käften
+stfu = håll käften
+bullshit = skitsnack
+fuck = fan
+shit = skit
+piece of shit = jävla skitstövel
+go to hell = dra åt helvete
 thank you very much = tack så mycket
 thank you so much = tack så mycket
 thanks a lot = tack så mycket
@@ -307,6 +326,21 @@ from here = härifrån
 ]]
 
 P.nouns = [[
+loot byte n byten
+dick kuk c kukar
+cock kuk c kukar
+ass röv c rövar
+butt rumpa c rumpor
+asshole rövhål n rövhål
+cunt fitta c fittor
+pussy mesig_fitta c mesiga_fittor
+bitch subba c subbor
+whore hora c horor
+bastard jävel c jävlar
+motherfucker horunge c horungar
+dumbass idiot c idioter
+shithead skitstövel c skitstövlar
+shit skit c skit
 sword svärd n svärd
 axe yxa c yxor
 mace stridsklubba c stridsklubbor
@@ -652,6 +686,8 @@ kind sort c sorter
 ]]
 
 P.adjs = [[
+fucking jävla
+freaking jävla
 good bra
 bad dålig
 great grym
@@ -808,6 +844,7 @@ drunk full
 ]]
 
 P.verbs = [[
+kiss kyssa:2
 be vara
 have ha
 do göra
@@ -1226,6 +1263,18 @@ P.irregular = {
 
 -- Swedish chat -> English, for the line under other players' messages (checked before anything else)
 P.rev = [[
+fan = damn
+jävla = fucking
+jävlar = damn
+helvete = hell
+skit = shit
+fitta = cunt
+kuk = dick
+håll käften = shut up
+dra åt helvete = go to hell
+idiot = idiot
+satan = damn
+fy fan = damn
 hej = hi
 vi ses = see you
 ha ha = haha

@@ -224,6 +224,13 @@ assert(outBn and outBn:find("thanks for the group", 1, true), "English line unde
 local _, outLoco = filters.CHAT_MSG_WHISPER(nil, "CHAT_MSG_WHISPER", "estas loco lol", "Edward")
 L("incoming whisper: " .. tostring(outLoco))
 assert(outLoco and outLoco:find("(you're crazy lol)", 1, true), "estas loco lol")
+-- 1.4.0: swearing both ways
+s = say("this fucking boss is hard")
+assert(s[1].msg == "este puto jefe es difícil", s[1].msg)
+s = say("that motherfucker took my loot")
+assert(s[1].msg == "ese hijo de puta tomó mi botín", s[1].msg)
+local _, outSw = filters.CHAT_MSG_WHISPER(nil, "CHAT_MSG_WHISPER", "vete a la mierda cabron", "Edward")
+assert(outSw and outSw:find("(fuck off bastard)", 1, true), tostring(outSw))
 L("every chat kind ok")
 -- a French line isn't translated again when you're set to Spanish
 s = say("merci pour le groupe")

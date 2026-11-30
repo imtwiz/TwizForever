@@ -6,6 +6,25 @@ local P = {}
 NS.PACKS.fr = P
 
 P.phrases = [[
+kiss my ass = lèche-moi le cul
+don't be a pussy = arrête de faire ta chochotte
+do not be a pussy = arrête de faire ta chochotte
+stop being a pussy = arrête de faire ta chochotte
+what the fuck = c'est quoi ce bordel
+holy shit = putain de merde
+oh shit = oh merde
+fuck you = va te faire foutre
+fuck off = casse-toi
+fuck this = j'en ai rien à foutre
+son of a bitch = fils de pute
+damn it = bordel
+shut up = ta gueule
+stfu = ta gueule
+bullshit = des conneries
+fuck = putain
+shit = merde
+piece of shit = sac à merde
+go to hell = va au diable
 this is = c'est
 thank you very much = merci beaucoup
 thank you so much = merci beaucoup
@@ -323,6 +342,21 @@ mats = composants
 ]]
 
 P.nouns = [[
+loot butin m
+dick bite f
+cock bite f
+ass cul m
+butt cul m
+asshole connard m
+cunt connasse f
+pussy chatte f
+bitch salope f
+whore pute f
+bastard bâtard m
+motherfucker enculé m
+dumbass abruti m
+shithead connard m
+shit merde f
 sword épée f
 axe hache f
 mace masse f
@@ -669,6 +703,8 @@ kind sorte f
 ]]
 
 P.adjs = [[
+fucking foutu pre
+freaking foutu pre
 good bon pre
 bad mauvais pre
 great génial
@@ -828,6 +864,7 @@ drunk ivre
 ]]
 
 P.verbs = [[
+kiss embrasser
 be être
 have avoir
 do faire
@@ -1243,6 +1280,27 @@ P.irregular = {
 
 -- French chat -> English, for the line under other players' messages (checked before anything else)
 P.rev = [[
+putain = fuck
+merde = shit
+connard = asshole
+connasse = bitch
+salope = bitch
+enculé = motherfucker
+encule = motherfucker
+bordel = damn
+ta gueule = shut up
+tg = stfu
+nique ta mère = fuck your mother
+ntm = fuck your mother
+fils de pute = son of a bitch
+fdp = son of a bitch
+va te faire foutre = fuck you
+casse-toi = fuck off
+con = idiot
+conne = idiot
+chiant = annoying
+bite = dick
+chatte = pussy
 salut = hi
 bonjour = hello
 bonsoir = good evening

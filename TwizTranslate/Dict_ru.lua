@@ -8,6 +8,25 @@ local P = {}
 NS.PACKS.ru = P
 
 P.phrases = [[
+kiss my ass = поцелуй мою жопу
+don't be a pussy = не будь ссыклом
+do not be a pussy = не будь ссыклом
+stop being a pussy = хватит быть ссыклом
+what the fuck = что за хуйня
+holy shit = ни хуя себе
+oh shit = вот дерьмо
+fuck you = пошёл на хуй
+fuck off = отвали
+fuck this = да пошло оно
+son of a bitch = сукин сын
+damn it = чёрт возьми
+shut up = заткнись
+stfu = завали ебало
+bullshit = хуйня
+fuck = блять
+shit = чёрт
+piece of shit = кусок дерьма
+go to hell = иди к чёрту
 never = никогда
 thank you very much = большое спасибо
 thank you so much = огромное спасибо
@@ -310,6 +329,21 @@ mats = реагенты
 ]]
 
 P.nouns = [[
+loot лут m
+dick хуй m
+cock хуй m
+ass жопа f
+butt жопа f
+asshole мудак ma
+cunt пизда f
+pussy киска f
+bitch сука fa
+whore шлюха fa
+bastard ублюдок ma
+motherfucker уёбок ma
+dumbass дебил ma
+shithead мудак ma
+shit дерьмо n
 sword меч m
 axe топор m
 mace булава f
@@ -661,6 +695,8 @@ kind вид m
 ]]
 
 P.adjs = [[
+fucking ёбаный
+freaking грёбаный
 all весь
 good хороший/хорош
 bad плохой/плох
@@ -1249,6 +1285,28 @@ P.irregular = {
 
 -- Russian chat -> English, for the line under other players' messages (checked before anything else)
 P.rev = [[
+блять = fuck
+блядь = fuck
+бля = fuck
+сука = bitch
+хуй = dick
+нахуй = fuck off
+на хуй = fuck off
+пиздец = fucked up
+пизда = cunt
+ебать = fuck
+ёбаный = fucking
+ебаный = fucking
+мудак = asshole
+дебил = moron
+хуйня = bullshit
+ни хуя себе = holy shit
+заткнись = shut up
+сукин сын = son of a bitch
+блин = damn
+чёрт = damn
+черт = damn
+жопа = ass
 привет = hi
 здравствуйте = hello
 хай = hi

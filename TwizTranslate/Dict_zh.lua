@@ -6,6 +6,25 @@ local P = {}
 NS.PACKS.zh = P
 
 P.phrases = [[
+kiss my ass = 舔我屁股吧
+don't be a pussy = 别怂
+do not be a pussy = 别怂
+stop being a pussy = 别怂了
+what the fuck = 搞什么鬼
+holy shit = 卧槽
+oh shit = 糟了
+fuck you = 去你妈的
+fuck off = 滚
+fuck this = 去他妈的
+son of a bitch = 狗娘养的
+damn it = 该死
+shut up = 闭嘴
+stfu = 闭嘴
+bullshit = 胡说八道
+fuck = 操
+shit = 靠
+piece of shit = 废物
+go to hell = 去死吧
 thank you very much = 非常感谢
 thank you so much = 非常感谢
 thanks a lot = 多谢
@@ -306,6 +325,21 @@ mats = 材料
 ]]
 
 P.nouns = [[
+loot 战利品 件
+dick 鸡巴 根
+cock 鸡巴 根
+ass 屁股 个
+butt 屁股 个
+asshole 混蛋 个
+cunt 贱人 个
+pussy 逼 个
+bitch 婊子 个
+whore 婊子 个
+bastard 王八蛋 个
+motherfucker 狗娘养的 个
+dumbass 傻逼 个
+shithead 混蛋 个
+shit 屎 坨
 sword 剑 把
 axe 斧头 把
 mace 锤 把
@@ -814,6 +848,7 @@ drunk 醉了
 ]]
 
 P.verbs = [[
+kiss 亲
 be 是
 have 有
 do 做
@@ -1026,6 +1061,8 @@ level 升级
 ]]
 
 P.words = [[
+fucking 他妈的
+freaking 该死的
 this 这个
 ever 曾经
 and 和
@@ -1173,6 +1210,21 @@ P.irregular = {}
 
 -- Chinese chat -> English, for the line under other players' messages (checked before anything else)
 P.rev = [[
+操 = fuck
+草 = fuck
+艹 = fuck
+卧槽 = holy shit
+我操 = holy shit
+妈的 = damn
+他妈的 = fucking
+傻逼 = dumbass
+sb = dumbass
+滚 = fuck off
+去死 = go die
+靠 = damn
+垃圾 = trash
+菜鸡 = noob
+nmsl = fuck you
 你好 = hello
 您好 = hello
 嗨 = hi

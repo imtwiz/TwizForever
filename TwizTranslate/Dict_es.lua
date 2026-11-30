@@ -8,6 +8,25 @@ NS.PACKS.es = P
 
 -- Whole phrases, matched first (longest wins). english = spanish
 P.phrases = [[
+kiss my ass = bésame el culo
+don't be a pussy = no seas marica
+do not be a pussy = no seas marica
+stop being a pussy = deja de ser marica
+what the fuck = qué carajo
+holy shit = puta madre
+oh shit = oh mierda
+fuck you = vete a la mierda
+fuck off = lárgate a la mierda
+fuck this = a la mierda con esto
+son of a bitch = hijo de puta
+damn it = maldita sea
+shut up = cállate
+stfu = cállate la boca
+bullshit = pura mierda
+fuck = carajo
+shit = mierda
+piece of shit = pedazo de mierda
+go to hell = vete al diablo
 thank you very much = muchas gracias
 thank you so much = muchas gracias
 thanks a lot = muchas gracias
@@ -363,6 +382,21 @@ mats = materiales
 
 -- Nouns: english spanish gender [plural]. Plurals made automatically unless given.
 P.nouns = [[
+loot botín m
+dick verga f
+cock verga f
+ass culo m
+butt culo m
+asshole pendejo m
+cunt coño m
+pussy panocha f
+bitch perra f
+whore puta f
+bastard cabrón m
+motherfucker hijo_de_puta m
+dumbass idiota m
+shithead pendejo m
+shit mierda f
 sword espada f
 axe hacha f
 mace maza f
@@ -750,6 +784,8 @@ sorry perdón m
 
 -- Adjectives: english spanish [pre] (pre = goes before the noun). Spanish is the masculine form.
 P.adjs = [[
+fucking puto pre
+freaking pinche pre
 good bueno pre
 bad malo pre
 great genial
@@ -933,6 +969,7 @@ naked desnudo
 
 -- Verbs: english spanish [past] [participle] (English irregular forms; regular ones are worked out).
 P.verbs = [[
+kiss besar
 be ser was been
 have tener had had
 do hacer did done
@@ -1380,6 +1417,32 @@ P.irregular = {
 
 -- Spanish chat -> English, for the gloss under other players' messages (checked before anything else)
 P.rev = [[
+puta madre = holy shit
+puta = whore / fucking
+puto = fucking
+joder = fuck
+jodido = fucked
+carajo = fuck
+mierda = shit
+coño = damn / cunt
+cabrón = bastard
+cabron = bastard
+pendejo = asshole
+pendeja = asshole
+verga = dick
+pinche = fucking
+chinga tu madre = fuck your mother
+chingada = fucking hell
+vete a la mierda = fuck off
+hijo de puta = son of a bitch
+hdp = son of a bitch
+no mames = no way
+culero = asshole
+marica = pussy
+maricón = faggot
+gilipollas = asshole
+cállate = shut up
+callate = shut up
 estas loco = you're crazy
 estás loco = you're crazy
 estas loca = you're crazy

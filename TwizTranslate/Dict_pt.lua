@@ -6,6 +6,25 @@ local P = {}
 NS.PACKS.pt = P
 
 P.phrases = [[
+kiss my ass = beija minha bunda
+don't be a pussy = não seja cagão
+do not be a pussy = não seja cagão
+stop being a pussy = deixa de ser cagão
+what the fuck = que porra é essa
+holy shit = puta merda
+oh shit = ah merda
+fuck you = vai se foder
+fuck off = vai à merda
+fuck this = foda-se isso
+son of a bitch = filho da puta
+damn it = droga
+shut up = cala a boca
+stfu = cala a boca
+bullshit = papo furado
+fuck = porra
+shit = merda
+piece of shit = pedaço de merda
+go to hell = vai pro inferno
 thank you very much = muito obrigado
 thank you so much = muito obrigado
 thanks a lot = valeu mesmo
@@ -306,6 +325,21 @@ mats = materiais
 ]]
 
 P.nouns = [[
+loot saque m
+dick pau m
+cock pau m
+ass bunda f
+butt bunda f
+asshole babaca m
+cunt buceta f
+pussy xoxota f
+bitch vadia f
+whore puta f
+bastard desgraçado m
+motherfucker filho_da_puta m
+dumbass otário m
+shithead babaca m
+shit merda f
 sword espada f
 axe machado m
 mace maça f
@@ -652,6 +686,8 @@ kind tipo m
 ]]
 
 P.adjs = [[
+fucking maldito pre
+freaking maldito pre
 good bom pre
 bad ruim
 great ótimo
@@ -810,6 +846,7 @@ drunk bêbado
 ]]
 
 P.verbs = [[
+kiss beijar
 be ser
 have ter
 do fazer
@@ -1206,6 +1243,27 @@ P.irregular = {
 
 -- Portuguese chat -> English, for the line under other players' messages (checked before anything else)
 P.rev = [[
+porra = fuck
+caralho = fuck
+merda = shit
+foda-se = fuck it
+fodase = fuck it
+vai se foder = fuck you
+vsf = fuck you
+puta merda = holy shit
+filho da puta = son of a bitch
+fdp = son of a bitch
+pqp = holy shit
+babaca = asshole
+otário = sucker
+otario = sucker
+arrombado = asshole
+viado = faggot
+cu = ass
+buceta = pussy
+cala a boca = shut up
+desgraçado = bastard
+vadia = bitch
 oi = hi
 olá = hello
 ola = hello

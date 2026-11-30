@@ -1,4 +1,4 @@
-TwizTranslate 1.3.2 - type in English, chat in Spanish, French, German, Chinese, Portuguese, Russian,
+TwizTranslate 1.4.0 - type in English, chat in Spanish, French, German, Chinese, Portuguese, Russian,
 Swedish, Japanese or Korean
 ==========================================================================================================
 
@@ -103,6 +103,9 @@ COMMANDS
   /tt debug           which way your game sends chat (if lines aren't translated)
   !text               start a line with ! to send it exactly as typed
 
+1.4.0  Swearing in all nine languages, both ways (fuck, shit, ass, asshole, bitch, dick,
+       cunt, pussy, motherfucker, bastard, "this fucking boss", "fuck off", "shut up"...),
+       and "loot" as a noun ("took my loot").
 1.3.2  The English line for other people's chat is in ( ) like your own. Short chat
        without accents is recognised (estas loco lol -> you're crazy lol); lol, xd,
        ok... no longer count for or against a language.

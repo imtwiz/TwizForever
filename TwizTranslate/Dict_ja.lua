@@ -7,6 +7,25 @@ local P = {}
 NS.PACKS.ja = P
 
 P.phrases = [[
+kiss my ass = ふざけんな
+don't be a pussy = ビビるな
+do not be a pussy = ビビるな
+stop being a pussy = ビビるのはやめろ
+what the fuck = なんだよ
+holy shit = マジかよ
+oh shit = やばい
+fuck you = くたばれ
+fuck off = 失せろ
+fuck this = もうどうでもいい
+son of a bitch = この野郎
+damn it = ちくしょう
+shut up = 黙れ
+stfu = 黙れ
+bullshit = デタラメ
+fuck = くそ
+shit = くそ
+piece of shit = クズ
+go to hell = 地獄に落ちろ
 thank you very much = 本当にありがとうございます
 thank you so much = 本当にありがとう
 thanks a lot = ありがとうございます
@@ -287,6 +306,21 @@ from here = ここから
 ]]
 
 P.nouns = [[
+loot 戦利品 個
+dick ちんこ 本
+cock ちんこ 本
+ass ケツ -
+butt お尻 -
+asshole クソ野郎 人
+cunt まんこ -
+pussy まんこ -
+bitch ビッチ 人
+whore 売女 人
+bastard 野郎 人
+motherfucker クソ野郎 人
+dumbass バカ 人
+shithead クズ 人
+shit クソ -
 sword 剣 本
 axe 斧 本
 mace メイス 本
@@ -632,6 +666,8 @@ kind 種類 個
 ]]
 
 P.adjs = [[
+fucking クソ
+freaking クソ
 good いい
 bad 悪い
 great すごい
@@ -788,6 +824,7 @@ drunk 酔った
 ]]
 
 P.verbs = [[
+kiss キスする
 be いる
 have 持っている
 do する
@@ -1155,6 +1192,24 @@ P.irregular = {}
 
 -- Japanese chat -> English (checked before anything else)
 P.rev = [[
+くそ = shit
+クソ = shit
+くそっ = damn
+ちくしょう = damn it
+畜生 = damn it
+死ね = die
+しね = die
+うざい = annoying
+うぜえ = annoying
+黙れ = shut up
+バカ = idiot
+ばか = idiot
+アホ = moron
+クズ = scum
+野郎 = bastard
+くたばれ = fuck you
+ふざけるな = fuck off
+ふざけんな = fuck off
 こんにちは = hello
 こんばんは = good evening
 おはよう = good morning

@@ -7,6 +7,25 @@ local P = {}
 NS.PACKS.de = P
 
 P.phrases = [[
+kiss my ass = leck mich am Arsch
+don't be a pussy = sei keine Pussy
+do not be a pussy = sei keine Pussy
+stop being a pussy = hör auf, eine Pussy zu sein
+what the fuck = was zum Teufel
+holy shit = heilige Scheiße
+oh shit = oh Scheiße
+fuck you = fick dich
+fuck off = verpiss dich
+fuck this = scheiß drauf
+son of a bitch = Hurensohn
+damn it = verdammt nochmal
+shut up = halt die Klappe
+stfu = halt's Maul
+bullshit = Bullshit
+fuck = Fuck
+shit = Scheiße
+piece of shit = Stück Scheiße
+go to hell = fahr zur Hölle
 thank you very much = vielen Dank
 thank you so much = vielen Dank
 thanks a lot = vielen Dank
@@ -308,6 +327,21 @@ mats = Mats
 ]]
 
 P.nouns = [[
+loot Beute f Beuten
+dick Schwanz m Schwänze
+cock Schwanz m Schwänze
+ass Arsch m Ärsche
+butt Hintern m Hintern
+asshole Arschloch n Arschlöcher
+cunt Fotze f Fotzen
+pussy Muschi f Muschis
+bitch Schlampe f Schlampen
+whore Hure f Huren
+bastard Bastard m Bastarde
+motherfucker Wichser m Wichser
+dumbass Vollidiot m Vollidioten
+shithead Arschloch n Arschlöcher
+shit Scheiße f Scheiße
 sword Schwert n Schwerter
 axe Axt f Äxte
 mace Streitkolben m Streitkolben
@@ -653,6 +687,8 @@ kind Art f Arten
 ]]
 
 P.adjs = [[
+fucking verdammt
+freaking verdammt
 good gut
 bad schlecht
 great super
@@ -809,6 +845,7 @@ drunk betrunken
 ]]
 
 P.verbs = [[
+kiss küssen
 be sein
 have haben
 do machen
@@ -1234,6 +1271,23 @@ P.irregular = {
 
 -- German chat -> English, for the line under other players' messages (checked before anything else)
 P.rev = [[
+scheiße = shit
+scheisse = shit
+scheiß = fucking
+fick dich = fuck you
+verpiss dich = fuck off
+arschloch = asshole
+hurensohn = son of a bitch
+verdammt = damn
+fotze = cunt
+schlampe = bitch
+wichser = wanker
+idiot = idiot
+halt die klappe = shut up
+halts maul = shut up
+mist = crap
+kacke = crap
+alter = dude
 hallo = hello
 hi = hi
 moin = hi
