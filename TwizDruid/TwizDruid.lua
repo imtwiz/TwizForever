@@ -6,6 +6,7 @@
 --   Bear key: Dire Bear Form (Bear Form before you have it), auto attack, Lacerate stacks then
 --     Maul, and Maul queued on every press (it waits for your next swing).
 --   Charge key: Feral Charge for the form you're in.
+--   Cat and Bear keys, in a fight: Faerie Fire first, once per target (1.1.0; /druid faerie).
 --
 -- How a press works (1.0.0, the method of the YEMS Macro Sequencer): one secure button, bound
 -- straight to the key - no /click from a macro, which this game ignores for a button whose text
@@ -17,7 +18,7 @@
 -- Never "null" or "!" in a sequence - this game's sequence code errors on both.
 local ADDON, NS = ...
 local db
-local DEFAULTS = { prowl = true, opener = "pounce", rake = true, maul = true }
+local DEFAULTS = { prowl = true, opener = "pounce", rake = true, maul = true, faerie = true }
 
 local function Print(m) DEFAULT_CHAT_FRAME:AddMessage("|cffff7d0aTwizDruid|r: " .. tostring(m)) end
 
@@ -86,7 +87,40 @@ local wrapped = SecureHandlerWrapScript and pcall(function()
 end)
 NS.wrapped = wrapped
 
-local T = "[@target,harm,nodead]"
+-- (no "@target": it's the default, and every character counts - the game cuts a button's macro
+-- at 255 characters, measured by the YEMS author)
+local T = "[harm,nodead]"
+local MAXLEN = 255
+
+-- 1.1.0: Faerie Fire once per target, as soon as you're in Cat or Bear Form in a fight. The game
+-- hides debuffs from addons in a fight, so the game's own sequence keeps the count: "Faerie Fire,
+-- null1" casts it, then parks on "null1" (no such spell - it does nothing and doesn't stop the
+-- press; plain "null" makes this game's sequence code error) until the target changes
+-- (reset=target). Cat and Bear use the very same line, so they share it: one Faerie Fire per
+-- target whichever form you're in. A refused cast (cooldown, range) stays first in line and goes
+-- out on the next press.
+local function FaerieLine()
+    if not db.faerie then return nil end
+    local ff = First("Faerie Fire (Feral)", "Faerie Fire")
+    return ff and ("/castsequence [combat,harm,nodead] reset=target " .. ff .. ", null1") or nil
+end
+
+-- a step's lines joined, sequences shortened from the end if the whole would pass MAXLEN
+local function Build(lines, seq, seqAt)
+    local function join()
+        local out = {}
+        for i, l in ipairs(lines) do
+            if i == seqAt and seq and #seq > 1 then out[#out + 1] = "/castsequence " .. T .. " reset=target " .. table.concat(seq, ", ")
+            elseif i == seqAt and seq and #seq == 1 then out[#out + 1] = "/cast " .. T .. " " .. seq[1]
+            elseif i ~= seqAt then out[#out + 1] = l end
+        end
+        return table.concat(out, "\n")
+    end
+    local text = join()
+    while #text > MAXLEN and seq and #seq > 1 do table.remove(seq); text = join() end
+    return text
+end
+NS.MAXLEN = MAXLEN
 
 -- steps: { text, skipWhen } ; returns the list for one key
 local function CatSteps()
@@ -118,9 +152,11 @@ local function CatSteps()
         if Known("Shifting Power") then seq[#seq + 1] = "Shifting Power" end
         seq[#seq + 1] = builder; seq[#seq + 1] = builder
     end
-    local fight = head .. "/startattack " .. T
-    if #seq > 1 then fight = fight .. "\n/castsequence " .. T .. " reset=target " .. table.concat(seq, ", ")
-    elseif #seq == 1 then fight = fight .. "\n/cast " .. T .. " " .. seq[1] end
+    local lines = { (head:gsub("\n$", "")), "/startattack " .. T }
+    local ff = FaerieLine()
+    if ff then lines[#lines + 1] = ff end
+    lines[#lines + 1] = "SEQ"
+    local fight = Build(lines, #seq > 0 and seq or nil, #lines)
     -- in stealth the opener's step runs instead (Claw would waste it)
     steps[#steps + 1] = { fight, opener and "[stealth]" or nil }
     return steps
@@ -142,14 +178,19 @@ local function BearSteps()
     local form = First("Dire Bear Form", "Bear Form")
     if not form then return {} end
     local bear = FormIndex("Dire Bear Form", "Bear Form")
-    local text = (bear and ("/cast [noform:" .. bear .. "] " .. form .. "\n") or "") .. "/startattack " .. T
+    local lines = {}
+    if bear then lines[#lines + 1] = "/cast [noform:" .. bear .. "] " .. form end
+    lines[#lines + 1] = "/startattack " .. T
+    local ff = FaerieLine()
+    if ff then lines[#lines + 1] = ff end
     local seq = {}
     if Known("Lacerate") then for _ = 1, 5 do seq[#seq + 1] = "Lacerate" end end
     if Known("Maul") and #seq > 0 then for _ = 1, 4 do seq[#seq + 1] = "Maul" end end
-    if #seq > 1 then text = text .. "\n/castsequence " .. T .. " reset=target " .. table.concat(seq, ", ") end
+    lines[#lines + 1] = "SEQ"
+    local at = #lines
     -- last, so a refused Maul (not enough rage) can't stop the rest of the press
-    if db.maul and Known("Maul") then text = text .. "\n/cast " .. T .. " Maul" end
-    return { { text } }
+    if db.maul and Known("Maul") then lines[#lines + 1] = "/cast " .. T .. " Maul" end
+    return { { Build(lines, #seq > 0 and seq or nil, at) } }
 end
 
 local function ChargeSteps()
@@ -226,7 +267,7 @@ _G["BINDING_NAME_CLICK TwizDruidButton:MiddleButton"] = "Bear (Lacerate, Maul)"
 _G["BINDING_NAME_CLICK TwizDruidButton:Button4"] = "Feral Charge"
 
 local function onoff(v) return v and "on" or "off" end
-local HELP = "/druid prowl | opener pounce|ravage | rake | maul | status"
+local HELP = "/druid prowl | opener pounce|ravage | rake | maul | faerie | status"
 SLASH_TWIZDRUID1 = "/druid"
 SLASH_TWIZDRUID2 = "/twizdruid"
 SlashCmdList["TWIZDRUID"] = function(msg)
@@ -235,12 +276,13 @@ SlashCmdList["TWIZDRUID"] = function(msg)
     if cmd == "prowl" then flip("prowl", "Prowl before a pull")
     elseif cmd == "rake" then flip("rake", "Rake in the cat sequence")
     elseif cmd == "maul" then flip("maul", "Maul on every bear press")
+    elseif cmd == "faerie" or cmd == "ff" then flip("faerie", "Faerie Fire once per target in a fight")
     elseif cmd == "opener" then
         if rest == "ravage" or rest == "pounce" then db.opener = rest end
         Print("stealth opener: " .. (db.opener == "ravage" and "Ravage (from behind)" or "Pounce"))
         NS.Update()
     elseif cmd == "status" or cmd == "" then
-        Print(("Prowl %s, opener %s, Rake %s, Maul %s."):format(onoff(db.prowl), db.opener, onoff(db.rake), onoff(db.maul)))
+        Print(("Prowl %s, opener %s, Rake %s, Maul %s, Faerie Fire %s."):format(onoff(db.prowl), db.opener, onoff(db.rake), onoff(db.maul), onoff(db.faerie)))
         if InCombatLockdown() then Print("(keys update after the fight)") end
         if cmd == "" then Print(HELP) end
     else

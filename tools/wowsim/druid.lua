@@ -1,10 +1,10 @@
--- TwizDruid 1.0.0: YEMS-style keys - one secure button, the snippet picks the step at the press
+-- TwizDruid 1.0.0 / 1.1.0 (Faerie Fire once per target): YEMS-style keys - one secure button, the snippet picks the step at the press
 local L = function(s) SIM.log[#SIM.log + 1] = s end
 SIM.class = "DRUID"
 UnitClass = function() return "druid", "DRUID" end
 local known = { ["Cat Form"] = 768, ["Dire Bear Form"] = 9634, ["Bear Form"] = 5487, ["Prowl"] = 5215, ["Pounce"] = 9005,
   ["Ravage"] = 6785, ["Rake"] = 1822, ["Claw"] = 1082, ["Rip"] = 1079, ["Ferocious Bite"] = 22568, ["Lacerate"] = 33745,
-  ["Maul"] = 6807, ["Feral Charge (Cat)"] = 49376, ["Shifting Power"] = 99001, ["Aquatic Form"] = 1066 }
+  ["Maul"] = 6807, ["Feral Charge (Cat)"] = 49376, ["Shifting Power"] = 99001, ["Aquatic Form"] = 1066, ["Faerie Fire"] = 770 }
 C_Spell = C_Spell or {}
 C_Spell.GetSpellInfo = function(n) local id = known[n]; return id and { spellID = id, name = n } end
 IsPlayerSpell = function(id) for _, v in pairs(known) do if v == id then return true end end return false end
@@ -60,7 +60,8 @@ m = press("LeftButton"); L("press 3: " .. m); assert(m:find("Pounce"), "opener a
 state = { harm = true, combat = true, ["form:3"] = true }
 for p = 4, 6 do
   m = press("LeftButton"); L("press " .. p .. ": " .. m)
-  assert(m:find("/castsequence %[@target,harm,nodead%] reset=target Rake, Claw, Shifting Power, Claw, Claw"), "fight step")
+  assert(m:find("/castsequence %[harm,nodead%] reset=target Rake, Claw, Shifting Power, Claw, Claw"), "fight step")
+  assert(m:find("/castsequence %[combat,harm,nodead%] reset=target Faerie Fire, null1\n", 1, false), "faerie fire first in the fight")
 end
 -- the other keys
 L("finisher: " .. press("RightButton")); assert(b:GetAttribute("macrotext"):find("Rip, Ferocious Bite"))
@@ -70,10 +71,20 @@ L("charge: " .. press("Button4")); assert(b:GetAttribute("macrotext"):find("%[fo
 for _, k in ipairs({ "LeftButton", "RightButton", "MiddleButton" }) do
   for i = 1, b:GetAttribute(k .. "_n") do
     local t = b:GetAttribute(k .. "_t" .. i)
-    assert(not t:find("null") and not t:find("!") and not t:find(",%s*$") and not t:find(",\n"), "clean sequence: " .. t)
+    assert(#t <= ns.MAXLEN, "under 255: " .. #t .. "\n" .. t)
+    assert(not t:find("null%f[^%d]") and not t:find("!") and not t:find(",%s*$") and not t:find(",\n"), "clean sequence: " .. t)
   end
 end
 -- /druid opener ravage
 SlashCmdList.TWIZDRUID("opener ravage")
 state = { harm = true, stealth = true, ["form:3"] = true }
 m = press("LeftButton"); L("ravage: " .. m); assert(m:find("Ravage"))
+
+-- Cat and Bear share the one Faerie Fire line (one cast per target whichever form)
+local function ffLine(t) return t:match("(/castsequence [^\n]-Faerie Fire, null1)") end
+local catT, bearT = b:GetAttribute("LeftButton_t" .. b:GetAttribute("LeftButton_n")), b:GetAttribute("MiddleButton_t1")
+L("cat fight (" .. #catT .. " chars), bear (" .. #bearT .. " chars)")
+assert(ffLine(catT) and ffLine(catT) == ffLine(bearT), "same line in cat and bear")
+-- /druid faerie off removes it
+SlashCmdList.TWIZDRUID("faerie")
+assert(not b:GetAttribute("MiddleButton_t1"):find("Faerie"), "off")

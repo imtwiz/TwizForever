@@ -141,6 +141,7 @@ NS.ADDONS = {
             { "Prowl before a pull", function(d) return NotFalse(d.prowl) end, flip("prowl") },
             { "Rake in the cat sequence", function(d) return NotFalse(d.rake) end, flip("rake") },
             { "Maul on every bear press", function(d) return NotFalse(d.maul) end, flip("maul") },
+            { "Faerie Fire once per target in a fight", function(d) return NotFalse(d.faerie) end, flip("faerie") },
         },
         actions = { { "Opener: Pounce", "opener pounce" }, { "Opener: Ravage", "opener ravage" }, { "Status", "status" } },
     },

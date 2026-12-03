@@ -1,8 +1,8 @@
 ## Interface: 16001
 ## Title: TwizDruid
-## Notes: Feral druid keys: a cat key (Prowl, opener from stealth, Rake and Claw), a finisher key (Rip, Ferocious Bite), a bear key (Lacerate, Maul) and a Feral Charge key. Each press does one step and the keys shift you into the right form. /druid
+## Notes: Feral druid keys: a cat key (Prowl, opener from stealth, Rake and Claw), a finisher key (Rip, Ferocious Bite), a bear key (Lacerate, Maul), Faerie Fire once per target in a fight and a Feral Charge key. Each press does one step and the keys shift you into the right form. /druid
 ## Author: Alan Sherbourne
-## Version: 1.0.0
+## Version: 1.1.0
 ## SavedVariables: TwizDruidDB
 ## IconTexture: Interface\Icons\Ability_Druid_CatForm
 
