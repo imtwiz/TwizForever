@@ -7,7 +7,8 @@
 --     Maul, and Maul queued on every press (it waits for your next swing).
 --   Charge key: Feral Charge for the form you're in.
 --   Cat and Bear keys, in a fight: Faerie Fire first, once per target (1.1.0; /druid faerie), and
---     Feral Charge on one press of each round (1.3.0; /druid charge).
+--     Feral Charge on one press of each round (1.3.0; /druid charge); the Bear key also Bash
+--     whenever it's ready (1.3.1; /druid bash).
 --
 -- How a press works (1.0.0, the method of the YEMS Macro Sequencer): one secure button, bound
 -- straight to the key - no /click from a macro, which this game ignores for a button whose text
@@ -19,7 +20,7 @@
 -- Never "null" or "!" in a sequence - this game's sequence code errors on both.
 local ADDON, NS = ...
 local db
-local DEFAULTS = { prowl = true, opener = "pounce", rake = true, maul = true, faerie = true, shifting = true, charge = true }
+local DEFAULTS = { prowl = true, opener = "pounce", rake = true, maul = true, faerie = true, shifting = true, charge = true, bash = true }
 
 local function Print(m) DEFAULT_CHAT_FRAME:AddMessage("|cffff7d0aTwizDruid|r: " .. tostring(m)) end
 
@@ -126,13 +127,20 @@ NS.MAXLEN = MAXLEN
 -- 1.3.0: Feral Charge for the form you're in, as one line ("" when you have none)
 local function ChargeLine()
     local cat, bear = FormIndex("Cat Form"), FormIndex("Dire Bear Form", "Bear Form")
-    local catC = First("Feral Charge (Cat)", "Feral Charge - Cat")
-    local bearC = First("Feral Charge (Bear)", "Feral Charge - Bear", "Feral Charge")
+    -- 1.3.1: WoW Forever has one "Feral Charge" (a talent, spell 1238122) for both forms - 1.3.0
+    -- only looked for the old "Feral Charge (Cat)", so in Cat Form the charge never went out
+    local catC = First("Feral Charge", "Feral Charge (Cat)", "Feral Charge - Cat")
+    local bearC = First("Feral Charge", "Feral Charge (Bear)", "Feral Charge - Bear")
     local parts = {}
-    if catC and cat then parts[#parts + 1] = "[form:" .. cat .. ",harm,nodead] " .. catC end
-    if bearC and bear then parts[#parts + 1] = "[form:" .. bear .. ",harm,nodead] " .. bearC end
+    if catC and cat then parts[#parts + 1] = { "[form:" .. cat .. ",harm,nodead]", catC } end
+    if bearC and bear then parts[#parts + 1] = { "[form:" .. bear .. ",harm,nodead]", bearC } end
     if #parts == 0 then return nil end
-    return "/cast " .. table.concat(parts, "; ")
+    if #parts == 2 and parts[1][2] == parts[2][2] then   -- one spell for both forms
+        return "/cast " .. parts[1][1] .. parts[2][1] .. " " .. parts[1][2]
+    end
+    local out = {}
+    for _, p in ipairs(parts) do out[#out + 1] = p[1] .. " " .. p[2] end
+    return "/cast " .. table.concat(out, "; ")
 end
 -- 1.3.0: the Cat and Bear keys try Feral Charge on one press of their round, in a fight only. It
 -- has its own press because the game refuses it often (too close, cooldown) and a refused spell
@@ -224,10 +232,20 @@ local function BearSteps()
     -- last, so a refused Maul (not enough rage) can't stop the rest of the press
     if db.maul and Known("Maul") then lines[#lines + 1] = "/cast " .. T .. " Maul" end
     local text = Build(lines, #seq > 0 and seq or nil, at)
-    local ch = ChargeStep(bear and ("[noform:" .. bear .. "]") or nil)
-    if not ch then return { { text } } end
+    local notBear = bear and ("[noform:" .. bear .. "]") or ""
+    local steps = { { text }, { text }, { text } }
     -- three Lacerate / Maul presses, then a press for Feral Charge (in a fight, in Bear Form)
-    return { { text }, { text }, { text }, ch }
+    local ch = ChargeStep(notBear)
+    if ch then steps[#steps + 1] = ch end
+    -- 1.3.1: and a press for Bash (a stun: it stops a cast). The game doesn't let a key see in a
+    -- fight whether the enemy is casting, so it goes out whenever it's off cooldown - refused on
+    -- cooldown, the next press is back on Lacerate / Maul. /druid bash turns it off to keep it
+    -- for your own timing (TwizInterrupt's key and cast alert).
+    if db.bash and Known("Bash") then
+        steps[#steps + 1] = { "/startattack " .. T .. "\n/cast " .. T .. " Bash", "[nocombat]" .. notBear }
+    end
+    if #steps == 3 then return { { text } } end
+    return steps
 end
 
 local function ChargeSteps()
@@ -299,7 +317,7 @@ _G["BINDING_NAME_CLICK TwizDruidButton:MiddleButton"] = "Bear (Lacerate, Maul)"
 _G["BINDING_NAME_CLICK TwizDruidButton:Button4"] = "Feral Charge"
 
 local function onoff(v) return v and "on" or "off" end
-local HELP = "/druid prowl | opener pounce|ravage | rake | maul | faerie | shifting | charge | status"
+local HELP = "/druid prowl | opener pounce|ravage | rake | maul | faerie | shifting | charge | bash | status"
 SLASH_TWIZDRUID1 = "/druid"
 SLASH_TWIZDRUID2 = "/twizdruid"
 SlashCmdList["TWIZDRUID"] = function(msg)
@@ -308,6 +326,7 @@ SlashCmdList["TWIZDRUID"] = function(msg)
     if cmd == "prowl" then flip("prowl", "Prowl before a pull")
     elseif cmd == "rake" then flip("rake", "Rake in the cat sequence")
     elseif cmd == "maul" then flip("maul", "Maul on every bear press")
+    elseif cmd == "bash" then flip("bash", "Bash on the Bear key in a fight (whenever it's ready)")
     elseif cmd == "charge" then flip("charge", "Feral Charge on the Cat and Bear keys in a fight")
     elseif cmd == "shifting" or cmd == "sp" then flip("shifting", "Shifting Power every fourth cat press")
     elseif cmd == "faerie" or cmd == "ff" then flip("faerie", "Faerie Fire once per target in a fight")
@@ -316,7 +335,9 @@ SlashCmdList["TWIZDRUID"] = function(msg)
         Print("stealth opener: " .. (db.opener == "ravage" and "Ravage (from behind)" or "Pounce"))
         NS.Update()
     elseif cmd == "status" or cmd == "" then
-        Print(("Prowl %s, opener %s, Rake %s, Maul %s, Faerie Fire %s, Shifting Power %s, Charge on the keys %s."):format(onoff(db.prowl), db.opener, onoff(db.rake), onoff(db.maul), onoff(db.faerie), onoff(db.shifting), onoff(db.charge)))
+        Print(("Prowl %s, opener %s, Rake %s, Maul %s, Faerie Fire %s, Shifting Power %s, Charge on the keys %s, Bash %s."):format(onoff(db.prowl), db.opener, onoff(db.rake), onoff(db.maul), onoff(db.faerie), onoff(db.shifting), onoff(db.charge), onoff(db.bash)))
+        local line = ChargeLine()
+        Print("Feral Charge: " .. (line and line:gsub("^/cast ", "") or "not learned yet"))
         if InCombatLockdown() then Print("(keys update after the fight)") end
         if cmd == "" then Print(HELP) end
     else

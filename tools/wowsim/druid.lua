@@ -4,7 +4,7 @@ SIM.class = "DRUID"
 UnitClass = function() return "druid", "DRUID" end
 local known = { ["Cat Form"] = 768, ["Dire Bear Form"] = 9634, ["Bear Form"] = 5487, ["Prowl"] = 5215, ["Pounce"] = 9005,
   ["Ravage"] = 6785, ["Rake"] = 1822, ["Claw"] = 1082, ["Rip"] = 1079, ["Ferocious Bite"] = 22568, ["Lacerate"] = 33745,
-  ["Maul"] = 6807, ["Feral Charge (Cat)"] = 49376, ["Shifting Power"] = 99001, ["Aquatic Form"] = 1066, ["Faerie Fire"] = 770 }
+  ["Maul"] = 6807, ["Feral Charge"] = 1238122, ["Shifting Power"] = 99001, ["Aquatic Form"] = 1066, ["Faerie Fire"] = 770 }
 C_Spell = C_Spell or {}
 C_Spell.GetSpellInfo = function(n) local id = known[n]; return id and { spellID = id, name = n } end
 IsPlayerSpell = function(id) for _, v in pairs(known) do if v == id then return true end end return false end
@@ -65,7 +65,7 @@ for p = 4, 13 do
   m = press("LeftButton"); L("press " .. p .. ": " .. m)
   if m:find("Feral Charge") then
     ch = ch + 1
-    assert(m == "/startattack [harm,nodead]\n/cast [form:3,harm,nodead] Feral Charge (Cat)", m)
+    assert(m == "/startattack [harm,nodead]\n/cast [form:3,harm,nodead][form:1,harm,nodead] Feral Charge", m)
   else
     assert(m:find("/castsequence %[combat,harm,nodead%] reset=target Faerie Fire, null1\n", 1, false), "faerie fire first in the fight")
   end
@@ -81,7 +81,7 @@ SlashCmdList.TWIZDRUID("shifting")
 -- the other keys
 L("finisher: " .. press("RightButton")); assert(b:GetAttribute("macrotext"):find("Rip, Ferocious Bite"))
 L("bear: " .. press("MiddleButton")); assert(b:GetAttribute("macrotext"):find("%[noform:1%] Dire Bear Form") and b:GetAttribute("macrotext"):find("Maul\n?$"))
-L("charge: " .. press("Button4")); assert(b:GetAttribute("macrotext"):find("%[form:3,harm,nodead%] Feral Charge %(Cat%)"))
+L("charge: " .. press("Button4")); assert(b:GetAttribute("macrotext"):find("/cast %[form:3,harm,nodead%]%[form:1,harm,nodead%] Feral Charge\n"))
 -- nothing anywhere: no "null", no "!", no trailing comma in a sequence
 for _, k in ipairs({ "LeftButton", "RightButton", "MiddleButton" }) do
   for i = 1, b:GetAttribute(k .. "_n") do
@@ -115,15 +115,16 @@ state = {}
 for _ = 1, 8 do assert(not press("LeftButton"):find("Prowl"), "never out of cat") end
 
 -- 1.3.0 bear key in a fight: three Lacerate/Maul presses, then Feral Charge (Bear) - skipped out of a fight
-known["Feral Charge (Bear)"] = 16979
+known["Bash"] = 5211
 SlashCmdList.TWIZDRUID("status")   -- (rebuilds nothing by itself)
 ns.Update()
 state = { harm = true, combat = true, ["form:1"] = true }
 local bc = 0
-for _ = 1, 8 do local t = press("MiddleButton"); if t:find("Feral Charge %(Bear%)") then bc = bc + 1 end end
-L("bear: 8 fight presses, " .. bc .. " charges"); assert(bc == 2)
+local bb = 0
+for _ = 1, 12 do local t = press("MiddleButton"); if t:find("%[form:1,harm,nodead%] Feral Charge") then bc = bc + 1 end; if t:find("Bash$") then bb = bb + 1 end end
+L("bear: 12 fight presses, " .. bc .. " charges, " .. bb .. " Bash"); assert(bc == 2 and bb == 2)
 state = { harm = true, ["form:1"] = true }
-for _ = 1, 8 do assert(not press("MiddleButton"):find("Charge"), "no charge out of a fight") end
+for _ = 1, 8 do local t = press("MiddleButton"); assert(not t:find("Charge") and not t:find("Bash"), "none out of a fight") end
 SlashCmdList.TWIZDRUID("charge")
 state = { harm = true, combat = true, ["form:1"] = true }
 for _ = 1, 8 do assert(not press("MiddleButton"):find("Charge"), "off") end
