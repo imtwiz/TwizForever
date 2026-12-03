@@ -46,7 +46,7 @@ state = { harm = true }
 local m = press("LeftButton"); L("press 0: " .. m); assert(m == "/cast Cat Form", "shift first")
 state = { harm = true, ["form:3"] = true }
 m = press("LeftButton"); L("press 1: " .. m)
-assert(m:find("Prowl") and not m:find("Cat Form"), "prowl next")
+assert(m:find("Prowl") and not m:find("Cat Form") and not m:find("harm"), "prowl next, no enemy needed")
 -- Prowl refused (cooldown): next press is still unstealthed -> the fight starts
 m = press("LeftButton"); L("press 1b: " .. m); assert(m:find("startattack"), "falls through to attacking")
 -- start over: Prowl worked
@@ -98,3 +98,13 @@ assert(ffLine(catT) and ffLine(catT) == ffLine(bearT), "same line in cat and bea
 -- /druid faerie off removes it
 SlashCmdList.TWIZDRUID("faerie")
 assert(not b:GetAttribute("MiddleButton_t1"):find("Faerie"), "off")
+
+-- 1.2.1: Prowl with nothing targeted too, as long as you're in Cat Form out of a fight
+state = { ["form:3"] = true }
+local got
+for _ = 1, 8 do if press("LeftButton"):find("Prowl") then got = true break end end
+assert(got, "prowl without a target")
+state = { ["form:3"] = true, combat = true }
+for _ = 1, 8 do assert(not press("LeftButton"):find("Prowl"), "never in a fight") end
+state = {}
+for _ = 1, 8 do assert(not press("LeftButton"):find("Prowl"), "never out of cat") end

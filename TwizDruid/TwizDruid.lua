@@ -1,5 +1,5 @@
 -- TwizDruid: feral druid keys (Options > Keybindings > AddOns > TwizDruid).
---   Cat key: Cat Form if you're not in it; out of a fight with an enemy targeted, Prowl; in
+--   Cat key: Cat Form if you're not in it; in Cat Form out of a fight, Prowl; in
 --     stealth, the opener (Pounce, or Ravage with /druid opener ravage); then auto attack and a
 --     Rake -> Claw sequence (Mangle instead of Claw once you know it).
 --   Finisher key: Cat Form, auto attack, Rip then Ferocious Bite.
@@ -136,8 +136,8 @@ local function CatSteps()
     local notCat = cat and ("[noform:" .. cat .. "]") or ""
     if cat then steps[#steps + 1] = { "/cast Cat Form", "[form:" .. cat .. "]" } end
     if db.prowl and Known("Prowl") then
-        steps[#steps + 1] = { "/cast [" .. inCat .. "nocombat,nostealth,@target,harm,nodead] Prowl",
-            "[combat][stealth][noharm][dead]" .. notCat }
+        -- 1.2.1: in Cat Form out of a fight, with or without an enemy targeted
+        steps[#steps + 1] = { "/cast [" .. inCat .. "nocombat,nostealth] Prowl", "[combat][stealth]" .. notCat }
     end
     local opener = db.opener == "ravage" and First("Ravage") or First("Pounce", "Ravage")
     if opener then
