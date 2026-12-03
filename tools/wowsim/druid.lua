@@ -1,0 +1,79 @@
+-- TwizDruid 1.0.0: YEMS-style keys - one secure button, the snippet picks the step at the press
+local L = function(s) SIM.log[#SIM.log + 1] = s end
+SIM.class = "DRUID"
+UnitClass = function() return "druid", "DRUID" end
+local known = { ["Cat Form"] = 768, ["Dire Bear Form"] = 9634, ["Bear Form"] = 5487, ["Prowl"] = 5215, ["Pounce"] = 9005,
+  ["Ravage"] = 6785, ["Rake"] = 1822, ["Claw"] = 1082, ["Rip"] = 1079, ["Ferocious Bite"] = 22568, ["Lacerate"] = 33745,
+  ["Maul"] = 6807, ["Feral Charge (Cat)"] = 49376, ["Shifting Power"] = 99001, ["Aquatic Form"] = 1066 }
+C_Spell = C_Spell or {}
+C_Spell.GetSpellInfo = function(n) local id = known[n]; return id and { spellID = id, name = n } end
+IsPlayerSpell = function(id) for _, v in pairs(known) do if v == id then return true end end return false end
+local forms = { 9634, 1066, 768 }   -- bear 1, aquatic 2, cat 3 (like Kitty-Scratcher's macros)
+GetNumShapeshiftForms = function() return #forms end
+GetShapeshiftFormInfo = function(i) return 0, false, true, forms[i] end
+-- capture the snippet the addon wraps on its button
+local snippet, wrappedBtn
+SecureHandlerWrapScript = function(b, script, header, body) wrappedBtn, snippet = b, body end
+local ns = SIM.LoadAddon(REPO .. "/TwizDruid", "TwizDruid")
+SIM.Fire("ADDON_LOADED", "TwizDruid"); SIM.Fire("PLAYER_ENTERING_WORLD"); SIM.Advance(1)
+local b = TwizDruidButton
+assert(snippet and wrappedBtn == b and ns.wrapped, "snippet wrapped")
+assert(b:GetAttribute("type") == "macro" and b:GetAttribute("useOnKeyDown") == false, "macro button, fires on release")
+-- run the snippet like the game would, with macro conditions from a little state table
+local state = {}
+local function cond(c)
+  -- "[a][b] 1": true if any bracket group matches; a group matches if all its parts do
+  for group in c:gmatch("%[(.-)%]") do
+    local all = true
+    for part in group:gmatch("[^,]+") do
+      local neg, w = part:match("^(no)(.+)$")
+      local key = w or part
+      local v = state[key] and true or false
+      if neg then v = not v end
+      if not v then all = false end
+    end
+    if all then return "1" end
+  end
+  return nil
+end
+local env = setmetatable({ SecureCmdOptionParse = cond, newtable = function() return {} end }, { __index = _G })
+local run = assert(loadstring("local self, button = ...\n" .. snippet))
+setfenv(run, env)
+local function press(k) run(b, k); return b:GetAttribute("macrotext") end
+for i = 1, 5 do L("cat step " .. i .. " skip " .. tostring(b:GetAttribute("LeftButton_c" .. i)) .. ":\n" .. tostring(b:GetAttribute("LeftButton_t" .. i))) end
+-- out of a fight, enemy targeted, caster form: the shift gets its own press, then Prowl
+state = { harm = true }
+local m = press("LeftButton"); L("press 0: " .. m); assert(m == "/cast Cat Form", "shift first")
+state = { harm = true, ["form:3"] = true }
+m = press("LeftButton"); L("press 1: " .. m)
+assert(m:find("Prowl") and not m:find("Cat Form"), "prowl next")
+-- Prowl refused (cooldown): next press is still unstealthed -> the fight starts
+m = press("LeftButton"); L("press 1b: " .. m); assert(m:find("startattack"), "falls through to attacking")
+-- start over: Prowl worked
+-- now stealthed: the opener, every press (the fight step is skipped in stealth)
+state = { harm = true, ["form:3"] = true }
+m = press("LeftButton"); assert(m:find("Prowl") or m == "", m)
+state = { harm = true, stealth = true, ["form:3"] = true }
+m = press("LeftButton"); L("press 2: " .. m); assert(m:find("Pounce") and not m:find("Prowl"), "opener")
+m = press("LeftButton"); L("press 3: " .. m); assert(m:find("Pounce"), "opener again while stealthed")
+-- in the fight: the Rake/Claw sequence on every press
+state = { harm = true, combat = true, ["form:3"] = true }
+for p = 4, 6 do
+  m = press("LeftButton"); L("press " .. p .. ": " .. m)
+  assert(m:find("/castsequence %[@target,harm,nodead%] reset=target Rake, Claw, Shifting Power, Claw, Claw"), "fight step")
+end
+-- the other keys
+L("finisher: " .. press("RightButton")); assert(b:GetAttribute("macrotext"):find("Rip, Ferocious Bite"))
+L("bear: " .. press("MiddleButton")); assert(b:GetAttribute("macrotext"):find("%[noform:1%] Dire Bear Form") and b:GetAttribute("macrotext"):find("Maul\n?$"))
+L("charge: " .. press("Button4")); assert(b:GetAttribute("macrotext"):find("%[form:3,@target,harm,nodead%] Feral Charge %(Cat%)"))
+-- nothing anywhere: no "null", no "!", no trailing comma in a sequence
+for _, k in ipairs({ "LeftButton", "RightButton", "MiddleButton" }) do
+  for i = 1, b:GetAttribute(k .. "_n") do
+    local t = b:GetAttribute(k .. "_t" .. i)
+    assert(not t:find("null") and not t:find("!") and not t:find(",%s*$") and not t:find(",\n"), "clean sequence: " .. t)
+  end
+end
+-- /druid opener ravage
+SlashCmdList.TWIZDRUID("opener ravage")
+state = { harm = true, stealth = true, ["form:3"] = true }
+m = press("LeftButton"); L("ravage: " .. m); assert(m:find("Ravage"))

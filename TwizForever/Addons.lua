@@ -134,6 +134,17 @@ NS.ADDONS = {
         actions = { { "Status", "status" } },
     },
     {
+        name = "TwizDruid", slash = "TWIZDRUID", cmd = "/druid", icon = "Interface\\Icons\\Ability_Druid_CatForm",
+        blurb = "Feral druid keys: cat (Prowl, Pounce/Ravage from stealth, Rake and Claw), finisher (Rip, Ferocious Bite), bear (Lacerate, Maul) and Feral Charge. One step per press, right form automatically.",
+        db = function() return TwizDruidDB end,
+        settings = {
+            { "Prowl before a pull", function(d) return NotFalse(d.prowl) end, flip("prowl") },
+            { "Rake in the cat sequence", function(d) return NotFalse(d.rake) end, flip("rake") },
+            { "Maul on every bear press", function(d) return NotFalse(d.maul) end, flip("maul") },
+        },
+        actions = { { "Opener: Pounce", "opener pounce" }, { "Opener: Ravage", "opener ravage" }, { "Status", "status" } },
+    },
+    {
         name = "TwizOpen", slash = "AUTOOPEN", cmd = "/ao", icon = "Interface\\Icons\\INV_Box_02",
         blurb = "Opens chests, boxes, gifts, clams and other containers in your bags - never in combat, while looting, or at a vendor, bank, mailbox, trade or AH.",
         db = function() return AutoOpenDB end,

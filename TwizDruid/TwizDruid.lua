@@ -1,0 +1,250 @@
+-- TwizDruid: feral druid keys (Options > Keybindings > AddOns > TwizDruid).
+--   Cat key: Cat Form if you're not in it; out of a fight with an enemy targeted, Prowl; in
+--     stealth, the opener (Pounce, or Ravage with /druid opener ravage); then auto attack and a
+--     Rake -> Claw sequence (Mangle instead of Claw once you know it).
+--   Finisher key: Cat Form, auto attack, Rip then Ferocious Bite.
+--   Bear key: Dire Bear Form (Bear Form before you have it), auto attack, Lacerate stacks then
+--     Maul, and Maul queued on every press (it waits for your next swing).
+--   Charge key: Feral Charge for the form you're in.
+--
+-- How a press works (1.0.0, the method of the YEMS Macro Sequencer): one secure button, bound
+-- straight to the key - no /click from a macro, which this game ignores for a button whose text
+-- is set at the press. It fires once per key press, on release, so a press can't run twice (key
+-- down + key up). Each key has a short list of steps; a secure snippet picks the next step whose
+-- condition fits right now (stealth, combat, an enemy targeted) and puts that step's macro on the
+-- button for this press. Sequences that have to wait for a cast to land (energy, rage) stay
+-- /castsequence lines inside a step: the game moves those on only when the spell goes off.
+-- Never "null" or "!" in a sequence - this game's sequence code errors on both.
+local ADDON, NS = ...
+local db
+local DEFAULTS = { prowl = true, opener = "pounce", rake = true, maul = true }
+
+local function Print(m) DEFAULT_CHAT_FRAME:AddMessage("|cffff7d0aTwizDruid|r: " .. tostring(m)) end
+
+local function SpellID(name)
+    if C_Spell and C_Spell.GetSpellInfo then
+        local ok, info = pcall(C_Spell.GetSpellInfo, name)
+        return ok and info and info.spellID or nil
+    elseif GetSpellInfo then
+        return select(7, GetSpellInfo(name))
+    end
+end
+local function Known(name)
+    local id = name and SpellID(name)
+    if not id then return false end
+    if IsPlayerSpell and IsPlayerSpell(id) then return true end
+    if IsSpellKnown and IsSpellKnown(id) then return true end
+    return false
+end
+NS.Known = Known
+local function First(...)
+    for i = 1, select("#", ...) do local n = select(i, ...) if Known(n) then return n end end
+end
+
+-- the form bar position of a form (macro conditions count forms by their place on the bar,
+-- which moves as you learn forms)
+local function FormIndex(...)
+    local want = {}
+    for i = 1, select("#", ...) do local id = SpellID(select(i, ...)) if id then want[id] = true end end
+    for i = 1, (GetNumShapeshiftForms and GetNumShapeshiftForms() or 0) do
+        local id = select(4, GetShapeshiftFormInfo(i))
+        if id and want[id] then return i end
+    end
+end
+
+------------------------------------------------------------------------
+-- the button and its snippet
+------------------------------------------------------------------------
+local btn = CreateFrame("Button", "TwizDruidButton", UIParent, "SecureActionButtonTemplate")
+btn:RegisterForClicks("AnyUp")
+btn:SetAttribute("useOnKeyDown", false)
+btn:SetAttribute("type", "macro")
+btn:Hide()
+
+-- attributes per key (k = LeftButton, RightButton, ...):
+--   k_n step count, k_t<i> step macro, k_c<i> optional "skip when" condition ("[combat]" etc.),
+--   k_i the step the next press starts looking from
+NS.SNIPPET = [[
+    local k = button or "LeftButton"
+    local n = self:GetAttribute(k .. "_n") or 0
+    if n < 1 then self:SetAttribute("macrotext", ""); return end
+    local i = self:GetAttribute(k .. "_i") or 1
+    if i > n then i = 1 end
+    local tries = 0
+    while tries < n do
+        local c = self:GetAttribute(k .. "_c" .. i)
+        if not (c and SecureCmdOptionParse(c .. " 1")) then break end
+        i, tries = i % n + 1, tries + 1
+    end
+    if tries >= n then self:SetAttribute("macrotext", ""); return end
+    self:SetAttribute("macrotext", self:GetAttribute(k .. "_t" .. i) or "")
+    self:SetAttribute(k .. "_i", i % n + 1)
+]]
+local wrapped = SecureHandlerWrapScript and pcall(function()
+    local header = CreateFrame("Frame", nil, UIParent, "SecureHandlerBaseTemplate")
+    SecureHandlerWrapScript(btn, "OnClick", header, NS.SNIPPET)
+end)
+NS.wrapped = wrapped
+
+local T = "[@target,harm,nodead]"
+
+-- steps: { text, skipWhen } ; returns the list for one key
+local function CatSteps()
+    local cat = FormIndex("Cat Form")
+    if not Known("Cat Form") then return {} end
+    local head = cat and ("/cast [noform:" .. cat .. "] Cat Form\n") or "/cast Cat Form\n"
+    local inCat = cat and ("form:" .. cat .. ",") or ""
+    local steps = {}
+    -- the steps take turns, each skipped when its condition says so: shift into Cat Form (its own
+    -- press - the form's global cooldown would make anything after it fail), Prowl, the opener,
+    -- the fight. A Prowl the game refuses (its cooldown) doesn't hold you up: the next press,
+    -- still out of stealth, skips the opener and attacks.
+    local notCat = cat and ("[noform:" .. cat .. "]") or ""
+    if cat then steps[#steps + 1] = { "/cast Cat Form", "[form:" .. cat .. "]" } end
+    if db.prowl and Known("Prowl") then
+        steps[#steps + 1] = { "/cast [" .. inCat .. "nocombat,nostealth,@target,harm,nodead] Prowl",
+            "[combat][stealth][noharm][dead]" .. notCat }
+    end
+    local opener = db.opener == "ravage" and First("Ravage") or First("Pounce", "Ravage")
+    if opener then
+        steps[#steps + 1] = { "/cast [stealth,@target,harm,nodead] " .. opener, "[nostealth]" .. notCat }
+    end
+    local builder = First("Mangle (Cat)", "Mangle") or First("Claw")
+    local seq = {}
+    if db.rake and Known("Rake") then seq[#seq + 1] = "Rake" end
+    if builder then
+        seq[#seq + 1] = builder
+        -- the Forever spell your own macro had in the rotation, when you have it
+        if Known("Shifting Power") then seq[#seq + 1] = "Shifting Power" end
+        seq[#seq + 1] = builder; seq[#seq + 1] = builder
+    end
+    local fight = head .. "/startattack " .. T
+    if #seq > 1 then fight = fight .. "\n/castsequence " .. T .. " reset=target " .. table.concat(seq, ", ")
+    elseif #seq == 1 then fight = fight .. "\n/cast " .. T .. " " .. seq[1] end
+    -- in stealth the opener's step runs instead (Claw would waste it)
+    steps[#steps + 1] = { fight, opener and "[stealth]" or nil }
+    return steps
+end
+
+local function FinisherSteps()
+    if not Known("Cat Form") then return {} end
+    local cat = FormIndex("Cat Form")
+    local text = (cat and ("/cast [noform:" .. cat .. "] Cat Form\n") or "") .. "/startattack " .. T
+    local seq = {}
+    if Known("Rip") then seq[#seq + 1] = "Rip" end
+    if Known("Ferocious Bite") then seq[#seq + 1] = "Ferocious Bite" end
+    if #seq > 1 then text = text .. "\n/castsequence " .. T .. " reset=target " .. table.concat(seq, ", ")
+    elseif #seq == 1 then text = text .. "\n/cast " .. T .. " " .. seq[1] end
+    return { { text } }
+end
+
+local function BearSteps()
+    local form = First("Dire Bear Form", "Bear Form")
+    if not form then return {} end
+    local bear = FormIndex("Dire Bear Form", "Bear Form")
+    local text = (bear and ("/cast [noform:" .. bear .. "] " .. form .. "\n") or "") .. "/startattack " .. T
+    local seq = {}
+    if Known("Lacerate") then for _ = 1, 5 do seq[#seq + 1] = "Lacerate" end end
+    if Known("Maul") and #seq > 0 then for _ = 1, 4 do seq[#seq + 1] = "Maul" end end
+    if #seq > 1 then text = text .. "\n/castsequence " .. T .. " reset=target " .. table.concat(seq, ", ") end
+    -- last, so a refused Maul (not enough rage) can't stop the rest of the press
+    if db.maul and Known("Maul") then text = text .. "\n/cast " .. T .. " Maul" end
+    return { { text } }
+end
+
+local function ChargeSteps()
+    local cat, bear = FormIndex("Cat Form"), FormIndex("Dire Bear Form", "Bear Form")
+    local catC = First("Feral Charge (Cat)", "Feral Charge - Cat")
+    local bearC = First("Feral Charge (Bear)", "Feral Charge - Bear", "Feral Charge")
+    local parts = {}
+    if catC and cat then parts[#parts + 1] = "[form:" .. cat .. ",@target,harm,nodead] " .. catC end
+    if bearC and bear then parts[#parts + 1] = "[form:" .. bear .. ",@target,harm,nodead] " .. bearC end
+    if #parts == 0 then return {} end
+    return { { "/cast " .. table.concat(parts, "; ") .. "\n/startattack [combat]" } }
+end
+
+local KEYS = {
+    { "LeftButton", CatSteps }, { "RightButton", FinisherSteps },
+    { "MiddleButton", BearSteps }, { "Button4", ChargeSteps },
+}
+NS.KEYS = KEYS
+
+function NS.Update()
+    if not db or InCombatLockdown() then return end
+    for _, kv in ipairs(KEYS) do
+        local k, steps = kv[1], kv[2]()
+        local sig = {}
+        for _, s in ipairs(steps) do sig[#sig + 1] = (s[2] or "") .. "|" .. s[1] end
+        sig = table.concat(sig, "\n")
+        if btn:GetAttribute(k .. "_sig") ~= sig then
+            local old = btn:GetAttribute(k .. "_n") or 0
+            for i, s in ipairs(steps) do
+                btn:SetAttribute(k .. "_t" .. i, s[1])
+                btn:SetAttribute(k .. "_c" .. i, s[2])
+            end
+            for i = #steps + 1, old do btn:SetAttribute(k .. "_t" .. i, nil); btn:SetAttribute(k .. "_c" .. i, nil) end
+            btn:SetAttribute(k .. "_n", #steps)
+            btn:SetAttribute(k .. "_i", 1)
+            btn:SetAttribute(k .. "_sig", sig)
+        end
+    end
+end
+
+local ev = CreateFrame("Frame")
+for _, e in ipairs({ "ADDON_LOADED", "PLAYER_ENTERING_WORLD", "SPELLS_CHANGED", "UPDATE_SHAPESHIFT_FORMS",
+    "PLAYER_REGEN_ENABLED", "LEARNED_SPELL_IN_TAB" }) do
+    pcall(ev.RegisterEvent, ev, e)
+end
+local queued
+ev:SetScript("OnEvent", function(_, event, a1)
+    if event == "ADDON_LOADED" then
+        if a1 ~= ADDON then return end
+        TwizDruidDB = TwizDruidDB or {}
+        db = TwizDruidDB
+        for k, v in pairs(DEFAULTS) do if db[k] == nil then db[k] = v end end
+        NS.db = db
+        return
+    end
+    if not db or select(2, UnitClass("player")) ~= "DRUID" then return end
+    if event == "PLAYER_ENTERING_WORLD" and not db.told then
+        db.told = true
+        Print("bind your keys in Options > Keybindings > AddOns > TwizDruid: Cat, Finisher, Bear, Feral Charge. /druid for settings.")
+    end
+    if not wrapped and not NS.warned then
+        NS.warned = true
+        Print("this game build won't let addons pick the step at the press - the keys won't work.")
+    end
+    if queued then return end
+    queued = true
+    C_Timer.After(0.1, function() queued = false; NS.Update() end)
+end)
+
+_G["BINDING_HEADER_TWIZDRUID"] = "TwizDruid"
+_G["BINDING_NAME_CLICK TwizDruidButton:LeftButton"] = "Cat (Prowl, opener from stealth, Rake, Claw)"
+_G["BINDING_NAME_CLICK TwizDruidButton:RightButton"] = "Cat finisher (Rip, Ferocious Bite)"
+_G["BINDING_NAME_CLICK TwizDruidButton:MiddleButton"] = "Bear (Lacerate, Maul)"
+_G["BINDING_NAME_CLICK TwizDruidButton:Button4"] = "Feral Charge"
+
+local function onoff(v) return v and "on" or "off" end
+local HELP = "/druid prowl | opener pounce|ravage | rake | maul | status"
+SLASH_TWIZDRUID1 = "/druid"
+SLASH_TWIZDRUID2 = "/twizdruid"
+SlashCmdList["TWIZDRUID"] = function(msg)
+    local cmd, rest = (msg or ""):lower():match("^%s*(%S*)%s*(.-)%s*$")
+    local function flip(key, label) db[key] = not db[key]; Print(label .. " " .. onoff(db[key])); NS.Update() end
+    if cmd == "prowl" then flip("prowl", "Prowl before a pull")
+    elseif cmd == "rake" then flip("rake", "Rake in the cat sequence")
+    elseif cmd == "maul" then flip("maul", "Maul on every bear press")
+    elseif cmd == "opener" then
+        if rest == "ravage" or rest == "pounce" then db.opener = rest end
+        Print("stealth opener: " .. (db.opener == "ravage" and "Ravage (from behind)" or "Pounce"))
+        NS.Update()
+    elseif cmd == "status" or cmd == "" then
+        Print(("Prowl %s, opener %s, Rake %s, Maul %s."):format(onoff(db.prowl), db.opener, onoff(db.rake), onoff(db.maul)))
+        if InCombatLockdown() then Print("(keys update after the fight)") end
+        if cmd == "" then Print(HELP) end
+    else
+        Print(HELP)
+    end
+end
+TwizDruid = NS
