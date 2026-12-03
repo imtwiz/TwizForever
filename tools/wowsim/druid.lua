@@ -40,7 +40,7 @@ local env = setmetatable({ SecureCmdOptionParse = cond, newtable = function() re
 local run = assert(loadstring("local self, button = ...\n" .. snippet))
 setfenv(run, env)
 local function press(k) run(b, k); return b:GetAttribute("macrotext") end
-for i = 1, 5 do L("cat step " .. i .. " skip " .. tostring(b:GetAttribute("LeftButton_c" .. i)) .. ":\n" .. tostring(b:GetAttribute("LeftButton_t" .. i))) end
+for i = 1, 8 do L("cat step " .. i .. " skip " .. tostring(b:GetAttribute("LeftButton_c" .. i)) .. ":\n" .. tostring(b:GetAttribute("LeftButton_t" .. i))) end
 -- out of a fight, enemy targeted, caster form: the shift gets its own press, then Prowl
 state = { harm = true }
 local m = press("LeftButton"); L("press 0: " .. m); assert(m == "/cast Cat Form", "shift first")
@@ -52,17 +52,27 @@ m = press("LeftButton"); L("press 1b: " .. m); assert(m:find("startattack"), "fa
 -- start over: Prowl worked
 -- now stealthed: the opener, every press (the fight step is skipped in stealth)
 state = { harm = true, ["form:3"] = true }
-m = press("LeftButton"); assert(m:find("Prowl") or m == "", m)
+for _ = 1, 6 do m = press("LeftButton"); if m:find("Prowl") then break end end
+assert(m:find("Prowl"), m)
 state = { harm = true, stealth = true, ["form:3"] = true }
 m = press("LeftButton"); L("press 2: " .. m); assert(m:find("Pounce") and not m:find("Prowl"), "opener")
 m = press("LeftButton"); L("press 3: " .. m); assert(m:find("Pounce"), "opener again while stealthed")
 -- in the fight: the Rake/Claw sequence on every press
 state = { harm = true, combat = true, ["form:3"] = true }
-for p = 4, 6 do
+-- 1.2.0: Shifting Power is out of the sequence and gets every fourth press of its own
+local sp, rk = 0, 0
+for p = 4, 11 do
   m = press("LeftButton"); L("press " .. p .. ": " .. m)
-  assert(m:find("/castsequence %[harm,nodead%] reset=target Rake, Claw, Shifting Power, Claw, Claw"), "fight step")
   assert(m:find("/castsequence %[combat,harm,nodead%] reset=target Faerie Fire, null1\n", 1, false), "faerie fire first in the fight")
+  assert(not m:find("Shifting Power,") and not m:find(", Shifting Power"), "not in a sequence")
+  if m:find("/cast %[harm,nodead%] Shifting Power$") then sp = sp + 1 end
+  if m:find("/castsequence %[harm,nodead%] reset=target Rake, Claw, Claw, Claw") then rk = rk + 1 end
 end
+L(("8 fight presses: %d Rake/Claw, %d Shifting Power"):format(rk, sp))
+assert(sp == 2 and rk == 6, "every fourth press")
+SlashCmdList.TWIZDRUID("shifting")
+for _ = 1, 4 do assert(not press("LeftButton"):find("Shifting")) end
+SlashCmdList.TWIZDRUID("shifting")
 -- the other keys
 L("finisher: " .. press("RightButton")); assert(b:GetAttribute("macrotext"):find("Rip, Ferocious Bite"))
 L("bear: " .. press("MiddleButton")); assert(b:GetAttribute("macrotext"):find("%[noform:1%] Dire Bear Form") and b:GetAttribute("macrotext"):find("Maul\n?$"))
@@ -82,7 +92,7 @@ m = press("LeftButton"); L("ravage: " .. m); assert(m:find("Ravage"))
 
 -- Cat and Bear share the one Faerie Fire line (one cast per target whichever form)
 local function ffLine(t) return t:match("(/castsequence [^\n]-Faerie Fire, null1)") end
-local catT, bearT = b:GetAttribute("LeftButton_t" .. b:GetAttribute("LeftButton_n")), b:GetAttribute("MiddleButton_t1")
+local catT, bearT = b:GetAttribute("LeftButton_t4"), b:GetAttribute("MiddleButton_t1")
 L("cat fight (" .. #catT .. " chars), bear (" .. #bearT .. " chars)")
 assert(ffLine(catT) and ffLine(catT) == ffLine(bearT), "same line in cat and bear")
 -- /druid faerie off removes it

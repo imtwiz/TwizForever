@@ -18,7 +18,7 @@
 -- Never "null" or "!" in a sequence - this game's sequence code errors on both.
 local ADDON, NS = ...
 local db
-local DEFAULTS = { prowl = true, opener = "pounce", rake = true, maul = true, faerie = true }
+local DEFAULTS = { prowl = true, opener = "pounce", rake = true, maul = true, faerie = true, shifting = true }
 
 local function Print(m) DEFAULT_CHAT_FRAME:AddMessage("|cffff7d0aTwizDruid|r: " .. tostring(m)) end
 
@@ -147,10 +147,7 @@ local function CatSteps()
     local seq = {}
     if db.rake and Known("Rake") then seq[#seq + 1] = "Rake" end
     if builder then
-        seq[#seq + 1] = builder
-        -- the Forever spell your own macro had in the rotation, when you have it
-        if Known("Shifting Power") then seq[#seq + 1] = "Shifting Power" end
-        seq[#seq + 1] = builder; seq[#seq + 1] = builder
+        seq[#seq + 1] = builder; seq[#seq + 1] = builder; seq[#seq + 1] = builder
     end
     local lines = { (head:gsub("\n$", "")), "/startattack " .. T }
     local ff = FaerieLine()
@@ -158,7 +155,19 @@ local function CatSteps()
     lines[#lines + 1] = "SEQ"
     local fight = Build(lines, #seq > 0 and seq or nil, #lines)
     -- in stealth the opener's step runs instead (Claw would waste it)
-    steps[#steps + 1] = { fight, opener and "[stealth]" or nil }
+    local skip = opener and "[stealth]" or nil
+    steps[#steps + 1] = { fight, skip }
+    -- 1.2.0: Shifting Power (the Forever spell your own macro had in the rotation) is no longer in
+    -- the sequence: a sequence waits on a spell until it goes off, so without the mana for it the
+    -- whole rotation stood still. It gets every fourth press of its own instead - with no mana the
+    -- game just refuses it and the next press is back on Rake / Claw, right where it was.
+    if db.shifting and Known("Shifting Power") then
+        steps[#steps + 1] = { fight, skip }; steps[#steps + 1] = { fight, skip }
+        local sp = { (head:gsub("\n$", "")), "/startattack " .. T }
+        if ff then sp[#sp + 1] = ff end
+        sp[#sp + 1] = "/cast " .. T .. " Shifting Power"
+        steps[#steps + 1] = { table.concat(sp, "\n"), skip }
+    end
     return steps
 end
 
@@ -267,7 +276,7 @@ _G["BINDING_NAME_CLICK TwizDruidButton:MiddleButton"] = "Bear (Lacerate, Maul)"
 _G["BINDING_NAME_CLICK TwizDruidButton:Button4"] = "Feral Charge"
 
 local function onoff(v) return v and "on" or "off" end
-local HELP = "/druid prowl | opener pounce|ravage | rake | maul | faerie | status"
+local HELP = "/druid prowl | opener pounce|ravage | rake | maul | faerie | shifting | status"
 SLASH_TWIZDRUID1 = "/druid"
 SLASH_TWIZDRUID2 = "/twizdruid"
 SlashCmdList["TWIZDRUID"] = function(msg)
@@ -276,13 +285,14 @@ SlashCmdList["TWIZDRUID"] = function(msg)
     if cmd == "prowl" then flip("prowl", "Prowl before a pull")
     elseif cmd == "rake" then flip("rake", "Rake in the cat sequence")
     elseif cmd == "maul" then flip("maul", "Maul on every bear press")
+    elseif cmd == "shifting" or cmd == "sp" then flip("shifting", "Shifting Power every fourth cat press")
     elseif cmd == "faerie" or cmd == "ff" then flip("faerie", "Faerie Fire once per target in a fight")
     elseif cmd == "opener" then
         if rest == "ravage" or rest == "pounce" then db.opener = rest end
         Print("stealth opener: " .. (db.opener == "ravage" and "Ravage (from behind)" or "Pounce"))
         NS.Update()
     elseif cmd == "status" or cmd == "" then
-        Print(("Prowl %s, opener %s, Rake %s, Maul %s, Faerie Fire %s."):format(onoff(db.prowl), db.opener, onoff(db.rake), onoff(db.maul), onoff(db.faerie)))
+        Print(("Prowl %s, opener %s, Rake %s, Maul %s, Faerie Fire %s, Shifting Power %s."):format(onoff(db.prowl), db.opener, onoff(db.rake), onoff(db.maul), onoff(db.faerie), onoff(db.shifting)))
         if InCombatLockdown() then Print("(keys update after the fight)") end
         if cmd == "" then Print(HELP) end
     else

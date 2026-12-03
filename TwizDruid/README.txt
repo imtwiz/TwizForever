@@ -6,4 +6,5 @@ Bind them in Options > Keybindings > AddOns > TwizDruid (fully restart the game 
   Bear (Lacerate, Maul)
   Feral Charge
 In a fight the Cat and Bear keys cast Faerie Fire first, once per target.
+Shifting Power gets every fourth cat press of its own (skipped when you lack the mana; /druid shifting).
 /druid for settings.
