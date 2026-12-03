@@ -40,7 +40,7 @@ local env = setmetatable({ SecureCmdOptionParse = cond, newtable = function() re
 local run = assert(loadstring("local self, button = ...\n" .. snippet))
 setfenv(run, env)
 local function press(k) run(b, k); return b:GetAttribute("macrotext") end
-for i = 1, 8 do L("cat step " .. i .. " skip " .. tostring(b:GetAttribute("LeftButton_c" .. i)) .. ":\n" .. tostring(b:GetAttribute("LeftButton_t" .. i))) end
+for i = 1, 9 do L("cat step " .. i .. " skip " .. tostring(b:GetAttribute("LeftButton_c" .. i)) .. ":\n" .. tostring(b:GetAttribute("LeftButton_t" .. i))) end
 -- out of a fight, enemy targeted, caster form: the shift gets its own press, then Prowl
 state = { harm = true }
 local m = press("LeftButton"); L("press 0: " .. m); assert(m == "/cast Cat Form", "shift first")
@@ -60,23 +60,28 @@ m = press("LeftButton"); L("press 3: " .. m); assert(m:find("Pounce"), "opener a
 -- in the fight: the Rake/Claw sequence on every press
 state = { harm = true, combat = true, ["form:3"] = true }
 -- 1.2.0: Shifting Power is out of the sequence and gets every fourth press of its own
-local sp, rk = 0, 0
-for p = 4, 11 do
+local sp, rk, ch = 0, 0, 0
+for p = 4, 13 do
   m = press("LeftButton"); L("press " .. p .. ": " .. m)
-  assert(m:find("/castsequence %[combat,harm,nodead%] reset=target Faerie Fire, null1\n", 1, false), "faerie fire first in the fight")
+  if m:find("Feral Charge") then
+    ch = ch + 1
+    assert(m == "/startattack [harm,nodead]\n/cast [form:3,harm,nodead] Feral Charge (Cat)", m)
+  else
+    assert(m:find("/castsequence %[combat,harm,nodead%] reset=target Faerie Fire, null1\n", 1, false), "faerie fire first in the fight")
+  end
   assert(not m:find("Shifting Power,") and not m:find(", Shifting Power"), "not in a sequence")
   if m:find("/cast %[harm,nodead%] Shifting Power$") then sp = sp + 1 end
   if m:find("/castsequence %[harm,nodead%] reset=target Rake, Claw, Claw, Claw") then rk = rk + 1 end
 end
-L(("8 fight presses: %d Rake/Claw, %d Shifting Power"):format(rk, sp))
-assert(sp == 2 and rk == 6, "every fourth press")
+L(("10 fight presses: %d Rake/Claw, %d Shifting Power, %d Feral Charge"):format(rk, sp, ch))
+assert(sp == 2 and rk == 6 and ch == 2, "round of five")
 SlashCmdList.TWIZDRUID("shifting")
-for _ = 1, 4 do assert(not press("LeftButton"):find("Shifting")) end
+for _ = 1, 5 do assert(not press("LeftButton"):find("Shifting")) end
 SlashCmdList.TWIZDRUID("shifting")
 -- the other keys
 L("finisher: " .. press("RightButton")); assert(b:GetAttribute("macrotext"):find("Rip, Ferocious Bite"))
 L("bear: " .. press("MiddleButton")); assert(b:GetAttribute("macrotext"):find("%[noform:1%] Dire Bear Form") and b:GetAttribute("macrotext"):find("Maul\n?$"))
-L("charge: " .. press("Button4")); assert(b:GetAttribute("macrotext"):find("%[form:3,@target,harm,nodead%] Feral Charge %(Cat%)"))
+L("charge: " .. press("Button4")); assert(b:GetAttribute("macrotext"):find("%[form:3,harm,nodead%] Feral Charge %(Cat%)"))
 -- nothing anywhere: no "null", no "!", no trailing comma in a sequence
 for _, k in ipairs({ "LeftButton", "RightButton", "MiddleButton" }) do
   for i = 1, b:GetAttribute(k .. "_n") do
@@ -108,3 +113,17 @@ state = { ["form:3"] = true, combat = true }
 for _ = 1, 8 do assert(not press("LeftButton"):find("Prowl"), "never in a fight") end
 state = {}
 for _ = 1, 8 do assert(not press("LeftButton"):find("Prowl"), "never out of cat") end
+
+-- 1.3.0 bear key in a fight: three Lacerate/Maul presses, then Feral Charge (Bear) - skipped out of a fight
+known["Feral Charge (Bear)"] = 16979
+SlashCmdList.TWIZDRUID("status")   -- (rebuilds nothing by itself)
+ns.Update()
+state = { harm = true, combat = true, ["form:1"] = true }
+local bc = 0
+for _ = 1, 8 do local t = press("MiddleButton"); if t:find("Feral Charge %(Bear%)") then bc = bc + 1 end end
+L("bear: 8 fight presses, " .. bc .. " charges"); assert(bc == 2)
+state = { harm = true, ["form:1"] = true }
+for _ = 1, 8 do assert(not press("MiddleButton"):find("Charge"), "no charge out of a fight") end
+SlashCmdList.TWIZDRUID("charge")
+state = { harm = true, combat = true, ["form:1"] = true }
+for _ = 1, 8 do assert(not press("MiddleButton"):find("Charge"), "off") end

@@ -6,7 +6,8 @@
 --   Bear key: Dire Bear Form (Bear Form before you have it), auto attack, Lacerate stacks then
 --     Maul, and Maul queued on every press (it waits for your next swing).
 --   Charge key: Feral Charge for the form you're in.
---   Cat and Bear keys, in a fight: Faerie Fire first, once per target (1.1.0; /druid faerie).
+--   Cat and Bear keys, in a fight: Faerie Fire first, once per target (1.1.0; /druid faerie), and
+--     Feral Charge on one press of each round (1.3.0; /druid charge).
 --
 -- How a press works (1.0.0, the method of the YEMS Macro Sequencer): one secure button, bound
 -- straight to the key - no /click from a macro, which this game ignores for a button whose text
@@ -18,7 +19,7 @@
 -- Never "null" or "!" in a sequence - this game's sequence code errors on both.
 local ADDON, NS = ...
 local db
-local DEFAULTS = { prowl = true, opener = "pounce", rake = true, maul = true, faerie = true, shifting = true }
+local DEFAULTS = { prowl = true, opener = "pounce", rake = true, maul = true, faerie = true, shifting = true, charge = true }
 
 local function Print(m) DEFAULT_CHAT_FRAME:AddMessage("|cffff7d0aTwizDruid|r: " .. tostring(m)) end
 
@@ -122,6 +123,27 @@ local function Build(lines, seq, seqAt)
 end
 NS.MAXLEN = MAXLEN
 
+-- 1.3.0: Feral Charge for the form you're in, as one line ("" when you have none)
+local function ChargeLine()
+    local cat, bear = FormIndex("Cat Form"), FormIndex("Dire Bear Form", "Bear Form")
+    local catC = First("Feral Charge (Cat)", "Feral Charge - Cat")
+    local bearC = First("Feral Charge (Bear)", "Feral Charge - Bear", "Feral Charge")
+    local parts = {}
+    if catC and cat then parts[#parts + 1] = "[form:" .. cat .. ",harm,nodead] " .. catC end
+    if bearC and bear then parts[#parts + 1] = "[form:" .. bear .. ",harm,nodead] " .. bearC end
+    if #parts == 0 then return nil end
+    return "/cast " .. table.concat(parts, "; ")
+end
+-- 1.3.0: the Cat and Bear keys try Feral Charge on one press of their round, in a fight only. It
+-- has its own press because the game refuses it often (too close, cooldown) and a refused spell
+-- would stop whatever came after it; refused, the next press carries on with the rotation.
+local function ChargeStep(notForm)
+    if not db.charge then return nil end
+    local line = ChargeLine()
+    if not line then return nil end
+    return { "/startattack " .. T .. "\n" .. line, "[nocombat][stealth]" .. (notForm or "") }
+end
+
 -- steps: { text, skipWhen } ; returns the list for one key
 local function CatSteps()
     local cat = FormIndex("Cat Form")
@@ -168,6 +190,8 @@ local function CatSteps()
         sp[#sp + 1] = "/cast " .. T .. " Shifting Power"
         steps[#steps + 1] = { table.concat(sp, "\n"), skip }
     end
+    local ch = ChargeStep(notCat)
+    if ch then steps[#steps + 1] = ch end
     return steps
 end
 
@@ -199,18 +223,17 @@ local function BearSteps()
     local at = #lines
     -- last, so a refused Maul (not enough rage) can't stop the rest of the press
     if db.maul and Known("Maul") then lines[#lines + 1] = "/cast " .. T .. " Maul" end
-    return { { Build(lines, #seq > 0 and seq or nil, at) } }
+    local text = Build(lines, #seq > 0 and seq or nil, at)
+    local ch = ChargeStep(bear and ("[noform:" .. bear .. "]") or nil)
+    if not ch then return { { text } } end
+    -- three Lacerate / Maul presses, then a press for Feral Charge (in a fight, in Bear Form)
+    return { { text }, { text }, { text }, ch }
 end
 
 local function ChargeSteps()
-    local cat, bear = FormIndex("Cat Form"), FormIndex("Dire Bear Form", "Bear Form")
-    local catC = First("Feral Charge (Cat)", "Feral Charge - Cat")
-    local bearC = First("Feral Charge (Bear)", "Feral Charge - Bear", "Feral Charge")
-    local parts = {}
-    if catC and cat then parts[#parts + 1] = "[form:" .. cat .. ",@target,harm,nodead] " .. catC end
-    if bearC and bear then parts[#parts + 1] = "[form:" .. bear .. ",@target,harm,nodead] " .. bearC end
-    if #parts == 0 then return {} end
-    return { { "/cast " .. table.concat(parts, "; ") .. "\n/startattack [combat]" } }
+    local line = ChargeLine()
+    if not line then return {} end
+    return { { line .. "\n/startattack [combat]" } }
 end
 
 local KEYS = {
@@ -276,7 +299,7 @@ _G["BINDING_NAME_CLICK TwizDruidButton:MiddleButton"] = "Bear (Lacerate, Maul)"
 _G["BINDING_NAME_CLICK TwizDruidButton:Button4"] = "Feral Charge"
 
 local function onoff(v) return v and "on" or "off" end
-local HELP = "/druid prowl | opener pounce|ravage | rake | maul | faerie | shifting | status"
+local HELP = "/druid prowl | opener pounce|ravage | rake | maul | faerie | shifting | charge | status"
 SLASH_TWIZDRUID1 = "/druid"
 SLASH_TWIZDRUID2 = "/twizdruid"
 SlashCmdList["TWIZDRUID"] = function(msg)
@@ -285,6 +308,7 @@ SlashCmdList["TWIZDRUID"] = function(msg)
     if cmd == "prowl" then flip("prowl", "Prowl before a pull")
     elseif cmd == "rake" then flip("rake", "Rake in the cat sequence")
     elseif cmd == "maul" then flip("maul", "Maul on every bear press")
+    elseif cmd == "charge" then flip("charge", "Feral Charge on the Cat and Bear keys in a fight")
     elseif cmd == "shifting" or cmd == "sp" then flip("shifting", "Shifting Power every fourth cat press")
     elseif cmd == "faerie" or cmd == "ff" then flip("faerie", "Faerie Fire once per target in a fight")
     elseif cmd == "opener" then
@@ -292,7 +316,7 @@ SlashCmdList["TWIZDRUID"] = function(msg)
         Print("stealth opener: " .. (db.opener == "ravage" and "Ravage (from behind)" or "Pounce"))
         NS.Update()
     elseif cmd == "status" or cmd == "" then
-        Print(("Prowl %s, opener %s, Rake %s, Maul %s, Faerie Fire %s, Shifting Power %s."):format(onoff(db.prowl), db.opener, onoff(db.rake), onoff(db.maul), onoff(db.faerie), onoff(db.shifting)))
+        Print(("Prowl %s, opener %s, Rake %s, Maul %s, Faerie Fire %s, Shifting Power %s, Charge on the keys %s."):format(onoff(db.prowl), db.opener, onoff(db.rake), onoff(db.maul), onoff(db.faerie), onoff(db.shifting), onoff(db.charge)))
         if InCombatLockdown() then Print("(keys update after the fight)") end
         if cmd == "" then Print(HELP) end
     else

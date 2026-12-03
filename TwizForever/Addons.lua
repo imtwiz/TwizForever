@@ -143,6 +143,7 @@ NS.ADDONS = {
             { "Maul on every bear press", function(d) return NotFalse(d.maul) end, flip("maul") },
             { "Faerie Fire once per target in a fight", function(d) return NotFalse(d.faerie) end, flip("faerie") },
             { "Shifting Power every fourth cat press", function(d) return NotFalse(d.shifting) end, flip("shifting") },
+            { "Feral Charge on the Cat and Bear keys in a fight", function(d) return NotFalse(d.charge) end, flip("charge") },
         },
         actions = { { "Opener: Pounce", "opener pounce" }, { "Opener: Ravage", "opener ravage" }, { "Status", "status" } },
     },
