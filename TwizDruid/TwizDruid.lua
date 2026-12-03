@@ -5,9 +5,8 @@
 --   Finisher key: Cat Form, auto attack, Rip then Ferocious Bite.
 --   Bear key: Dire Bear Form (Bear Form before you have it), auto attack, Lacerate stacks then
 --     Maul, and Maul queued on every press (it waits for your next swing).
---   Charge key: Feral Charge for the form you're in.
 --   Cat and Bear keys, in a fight: Faerie Fire first, once per target (1.1.0; /druid faerie), and
---     Feral Charge on one press of each round (1.3.0; /druid charge); the Bear key also Bash
+--     Feral Charge on one press of each round, also to open a pull (1.4.0; /druid charge); the Bear key also Bash
 --     whenever it's ready (1.3.1; /druid bash).
 --
 -- How a press works (1.0.0, the method of the YEMS Macro Sequencer): one secure button, bound
@@ -142,14 +141,17 @@ local function ChargeLine()
     for _, p in ipairs(parts) do out[#out + 1] = p[1] .. " " .. p[2] end
     return "/cast " .. table.concat(out, "; ")
 end
--- 1.3.0: the Cat and Bear keys try Feral Charge on one press of their round, in a fight only. It
--- has its own press because the game refuses it often (too close, cooldown) and a refused spell
--- would stop whatever came after it; refused, the next press carries on with the rotation.
+-- 1.3.0: the Cat and Bear keys try Feral Charge on one press of their round. It has its own press
+-- because the game refuses it often (too close, cooldown) and a refused spell would stop whatever
+-- came after it; refused, the next press carries on with the rotation.
+-- 1.4.0: in and out of a fight and in stealth too - so the key opens a pull with it - whenever an
+-- enemy is targeted; it comes early in the round (right after Prowl on the Cat key, first on the
+-- Bear key). The separate Feral Charge key is gone.
 local function ChargeStep(notForm)
     if not db.charge then return nil end
     local line = ChargeLine()
     if not line then return nil end
-    return { "/startattack " .. T .. "\n" .. line, "[nocombat][stealth]" .. (notForm or "") }
+    return { line .. "\n/startattack [combat]", "[noharm][dead]" .. (notForm or "") }
 end
 
 -- steps: { text, skipWhen } ; returns the list for one key
@@ -169,6 +171,8 @@ local function CatSteps()
         -- 1.2.1: in Cat Form out of a fight, with or without an enemy targeted
         steps[#steps + 1] = { "/cast [" .. inCat .. "nocombat,nostealth] Prowl", "[combat][stealth]" .. notCat }
     end
+    local ch = ChargeStep(notCat)
+    if ch then steps[#steps + 1] = ch end
     local opener = db.opener == "ravage" and First("Ravage") or First("Pounce", "Ravage")
     if opener then
         steps[#steps + 1] = { "/cast [stealth,@target,harm,nodead] " .. opener, "[nostealth]" .. notCat }
@@ -198,8 +202,6 @@ local function CatSteps()
         sp[#sp + 1] = "/cast " .. T .. " Shifting Power"
         steps[#steps + 1] = { table.concat(sp, "\n"), skip }
     end
-    local ch = ChargeStep(notCat)
-    if ch then steps[#steps + 1] = ch end
     return steps
 end
 
@@ -233,10 +235,11 @@ local function BearSteps()
     if db.maul and Known("Maul") then lines[#lines + 1] = "/cast " .. T .. " Maul" end
     local text = Build(lines, #seq > 0 and seq or nil, at)
     local notBear = bear and ("[noform:" .. bear .. "]") or ""
-    local steps = { { text }, { text }, { text } }
-    -- three Lacerate / Maul presses, then a press for Feral Charge (in a fight, in Bear Form)
+    local steps = {}
+    -- a press for Feral Charge (an enemy targeted, in Bear Form), then three Lacerate / Maul presses
     local ch = ChargeStep(notBear)
     if ch then steps[#steps + 1] = ch end
+    for _ = 1, 3 do steps[#steps + 1] = { text } end
     -- 1.3.1: and a press for Bash (a stun: it stops a cast). The game doesn't let a key see in a
     -- fight whether the enemy is casting, so it goes out whenever it's off cooldown - refused on
     -- cooldown, the next press is back on Lacerate / Maul. /druid bash turns it off to keep it
@@ -248,15 +251,36 @@ local function BearSteps()
     return steps
 end
 
-local function ChargeSteps()
-    local line = ChargeLine()
-    if not line then return {} end
-    return { { line .. "\n/startattack [combat]" } }
+-- 1.4.0: press log (/druid log, on by default, the last 200 lines; /druid log clear): which step
+-- each press ran and what the game said back (cast, refusal, error text), kept in TwizDruidDB.log
+-- so a fight can be looked at afterwards (written to disk at /reload or logout)
+local NAMES = { LeftButton = "Cat", RightButton = "Finisher", MiddleButton = "Bear" }
+local function Log(msg)
+    if not (db and db.debug ~= false) then return end
+    db.log = db.log or {}
+    local l = db.log
+    l[#l + 1] = date("%H:%M:%S") .. string.format(".%02d ", math.floor((GetTime() % 1) * 100)) .. msg
+    while #l > 200 do table.remove(l, 1) end
 end
+NS.Log = Log
+btn:HookScript("OnClick", function(self, button)
+    local t = self:GetAttribute("macrotext") or ""
+    local last = t:match("([^\n]+)$") or ""
+    Log((NAMES[button] or tostring(button)) .. " press: " .. (t == "" and "(nothing fits)" or last))
+end)
+local logEv = CreateFrame("Frame")
+for _, e in ipairs({ "UNIT_SPELLCAST_SUCCEEDED", "UNIT_SPELLCAST_FAILED", "UI_ERROR_MESSAGE" }) do pcall(logEv.RegisterEvent, logEv, e) end
+logEv:SetScript("OnEvent", function(_, event, a1, a2, a3)
+    if not db or select(2, UnitClass("player")) ~= "DRUID" then return end
+    if event == "UI_ERROR_MESSAGE" then Log("  game: " .. tostring(a2)); return end
+    if a1 ~= "player" then return end
+    local name = a3 and C_Spell and C_Spell.GetSpellName and C_Spell.GetSpellName(a3) or tostring(a3)
+    Log("  " .. (event == "UNIT_SPELLCAST_SUCCEEDED" and "cast " or "failed ") .. tostring(name))
+end)
 
 local KEYS = {
     { "LeftButton", CatSteps }, { "RightButton", FinisherSteps },
-    { "MiddleButton", BearSteps }, { "Button4", ChargeSteps },
+    { "MiddleButton", BearSteps },
 }
 NS.KEYS = KEYS
 
@@ -314,10 +338,9 @@ _G["BINDING_HEADER_TWIZDRUID"] = "TwizDruid"
 _G["BINDING_NAME_CLICK TwizDruidButton:LeftButton"] = "Cat (Prowl, opener from stealth, Rake, Claw)"
 _G["BINDING_NAME_CLICK TwizDruidButton:RightButton"] = "Cat finisher (Rip, Ferocious Bite)"
 _G["BINDING_NAME_CLICK TwizDruidButton:MiddleButton"] = "Bear (Lacerate, Maul)"
-_G["BINDING_NAME_CLICK TwizDruidButton:Button4"] = "Feral Charge"
 
 local function onoff(v) return v and "on" or "off" end
-local HELP = "/druid prowl | opener pounce|ravage | rake | maul | faerie | shifting | charge | bash | status"
+local HELP = "/druid prowl | opener pounce|ravage | rake | maul | faerie | shifting | charge | bash | log [clear|off|on] | status"
 SLASH_TWIZDRUID1 = "/druid"
 SLASH_TWIZDRUID2 = "/twizdruid"
 SlashCmdList["TWIZDRUID"] = function(msg)
@@ -326,6 +349,12 @@ SlashCmdList["TWIZDRUID"] = function(msg)
     if cmd == "prowl" then flip("prowl", "Prowl before a pull")
     elseif cmd == "rake" then flip("rake", "Rake in the cat sequence")
     elseif cmd == "maul" then flip("maul", "Maul on every bear press")
+    elseif cmd == "log" then
+        if rest == "clear" then db.log = {}; Print("press log cleared"); return end
+        if rest == "off" or rest == "on" then db.debug = rest == "on"; Print("press log " .. rest); return end
+        local l = db.log or {}
+        Print(#l == 0 and "press log is empty" or ("last " .. math.min(20, #l) .. " of " .. #l .. " lines:"))
+        for i = math.max(1, #l - 19), #l do DEFAULT_CHAT_FRAME:AddMessage("  " .. l[i]) end
     elseif cmd == "bash" then flip("bash", "Bash on the Bear key in a fight (whenever it's ready)")
     elseif cmd == "charge" then flip("charge", "Feral Charge on the Cat and Bear keys in a fight")
     elseif cmd == "shifting" or cmd == "sp" then flip("shifting", "Shifting Power every fourth cat press")

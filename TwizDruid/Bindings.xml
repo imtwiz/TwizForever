@@ -2,5 +2,4 @@
     <Binding name="CLICK TwizDruidButton:LeftButton" header="TWIZDRUID" category="ADDONS"/>
     <Binding name="CLICK TwizDruidButton:RightButton" category="ADDONS"/>
     <Binding name="CLICK TwizDruidButton:MiddleButton" category="ADDONS"/>
-    <Binding name="CLICK TwizDruidButton:Button4" category="ADDONS"/>
 </Bindings>
