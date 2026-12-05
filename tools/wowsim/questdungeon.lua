@@ -1,4 +1,4 @@
--- TwizQuest 1.23.0: dungeon guide
+-- TwizQuest 1.23.0: dungeon guide (1.26.0: WoW Forever's new dungeons)
 local f = io.open(REPO .. "/tools/wowsim/quest.lua"); local src = f:read("*a"); f:close()
 src = src:sub(1, src:find("%-%- 1%) fresh plan") - 1)
 -- add a dungeon (area 1581 "The Deadmines", entrance in Westfall area 40) and its quests to the fake Questie
@@ -13,6 +13,8 @@ QUEST[202] = { name = "The Defias Brotherhood II", questLevel = 22, requiredLeve
 QUEST[203] = { name = "The Unsent Letter", questLevel = 22, requiredLevel = 16, zoneOrSort = 40, startedBy = { nil, nil, { 9000 } }, finishedBy = { { 21 } } }
 QUEST[204] = { name = "Oh Brother...", questLevel = 20, requiredLevel = 15, zoneOrSort = 1581, startedBy = { { 21 } }, finishedBy = { { 21 } } }
 QUEST[205] = { name = "Horde Deadmines", questLevel = 20, requiredLevel = 15, zoneOrSort = 1581, startedBy = { { 22 } }, finishedBy = { { 22 } }, requiredRaces = 2 }
+QUEST[207] = { name = "Mapping the Way Forward", questLevel = 60, requiredLevel = 55, zoneOrSort = 16985, startedBy = { { 21 } }, finishedBy = { { 21 } } }
+QUEST[208] = { name = "Important Heirlooms", questLevel = 15, requiredLevel = 10, zoneOrSort = 16919, startedBy = { { 21 } }, finishedBy = { { 21 } } }
 QUEST[206] = { name = "Underground Assault", questLevel = 30, requiredLevel = 25, zoneOrSort = 1581, startedBy = { { 21 } }, finishedBy = { { 21 } } }
 ]]
 src = src:gsub("local DB = {", function() return extra .. "local DB = {" end, 1)
@@ -63,8 +65,10 @@ ns.Replan(); SIM.Advance(10)
 L("route waypoint before the guide: " .. onMap()); assert(onMap():find("Kobold"))
 G.BuildIndex()
 local list = G.List(true)
-L("dungeons: " .. #list .. " - " .. list[1].name .. " (" .. list[1].lo .. "-" .. list[1].hi .. ") " .. list[1].total .. " quests")
-assert(#list == 1 and list[1].total == 4, "human sees 4 Deadmines quests (not the Horde one): " .. list[1].total)
+local dm
+for _, d in ipairs(list) do if d.area == 1581 then dm = d end end
+L("dungeons: " .. #list .. " - " .. dm.name .. " (" .. dm.lo .. "-" .. dm.hi .. ") " .. dm.total .. " quests")
+assert(#list == 3 and dm.total == 4, "human sees 4 Deadmines quests (not the Horde one): " .. dm.total)
 -- chains: Defias Brotherhood I -> II -> Unsent Letter, shown once
 local chains = G.Chains(1581)
 for _, c in ipairs(chains) do
@@ -121,3 +125,19 @@ assert(G.LineTarget() == nil)
 ns.Replan(); SIM.Advance(10)
 kob = 0; for i = before + 1, #ways do if ways[i]:find("Kobold") then kob = kob + 1 end end
 L("guide closed: main route waypoints again (" .. kob .. ")")
+
+-- 1.26.0: Forever's new dungeons - the Hall of Thanes listed even though this Questie mock doesn't
+-- know it as a dungeon, and the Shaper's Terrace quests Questie files under Un'Goro's 16985
+do
+  local G = ns.DungeonGuide
+  local idx, zidx = G.BuildIndex()
+  local function has(t, id) for _, v in ipairs(t or {}) do if v == id then return true end end end
+  assert(has(idx[16667], 207), "Shaper's Terrace quest under the dungeon")
+  assert(has(idx[16919], 208), "Hall of Thanes quest under the dungeon")
+  assert(not zidx[16985] and not zidx[16919], "not in the zone guide")
+  local names = {}
+  for _, d in ipairs(G.List(true, "dungeon")) do names[#names + 1] = d.name end
+  L("dungeons: " .. table.concat(names, ", "))
+  local all = table.concat(names, "|")
+  assert(all:find("The Shaper's Terrace", 1, true) and all:find("The Hall of Thanes", 1, true), all)
+end

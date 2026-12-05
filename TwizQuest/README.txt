@@ -1,5 +1,13 @@
 TwizQuest 1.4.0 - which quests to do, in what order, for the most XP/hour
 
+NEW IN 1.26.0
+  - Dungeon guide covers WoW Forever's nine new dungeons: The Hall of Thanes,
+    Ruins of Lordaeron, Excavation Site: Wetlands, City of Dalaran, The
+    Drowned City, Krol'dok Stronghold, Alcaz Prison, Blackmaw Hold and The
+    Shaper's Terrace - listed even if your Questie doesn't know them as
+    dungeons yet. The six Shaper's Terrace quests (which Questie files under
+    Un'Goro Crater) now show under the dungeon.
+
 NEW IN 1.25.0
   - Zone guide is sorted by distance: the quest chains whose next step
     (turn-in, objective or pick-up) is closest to you come first, with the

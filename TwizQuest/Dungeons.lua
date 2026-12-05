@@ -27,9 +27,30 @@ local function ZoneName(area)
 end
 G.ZoneName = ZoneName
 
+-- 1.26.0: WoW Forever's nine new dungeons (area IDs from QuestieDB's Forever zone data), so the
+-- guide lists them even with an older Questie that doesn't know them as dungeons yet
+G.FOREVER_DUNGEONS = {
+    [16919] = "The Hall of Thanes",          -- 13-18, beneath Ironforge
+    [16611] = "Ruins of Lordaeron",          -- 15-20, Tirisfal Glades
+    [16732] = "Excavation Site: Wetlands",   -- 24-29
+    [16544] = "City of Dalaran",             -- 28-33, Alterac Mountains
+    [16550] = "The Drowned City",            -- off the coast of Stranglethorn Vale
+    [16842] = "Krol'dok Stronghold",         -- 40-45, the Riverglades
+    [16620] = "Alcaz Prison",                -- 48-53, Dustwallow Marsh
+    [16554] = "Blackmaw Hold",               -- 55-60, Azshara
+    [16667] = "The Shaper's Terrace",        -- 58-60, Un'Goro Crater
+}
+-- areas Questie files a dungeon's quests under that aren't that dungeon's own ID: Questie has the
+-- six Shaper's Terrace quests (Panic at the Digsite, Mapping the Way Forward, Digestible Research,
+-- The Dark Crystal, Crystalline Elements, Essence of Seeping Slimes) under 16985, an Un'Goro
+-- sub-area, so the guide never showed them
+G.DUNGEON_ALIAS = { [16985] = 16667 }
+
 local function DungeonOf(area)
     local B = NS.Bridge()
     if type(area) ~= "number" or area <= 0 then return nil end
+    if G.DUNGEON_ALIAS[area] then return G.DUNGEON_ALIAS[area] end
+    if G.FOREVER_DUNGEONS[area] then return area end
     local ok, isD = pcall(B.ZoneDB.IsDungeonZone, area)
     if not (ok and isD) then return nil end
     local dungeons = B.ZoneDB:GetDungeons() or {}
@@ -66,6 +87,7 @@ function G.BuildIndex()
     for area, d in pairs(B.ZoneDB:GetDungeons() or {}) do
         names[area] = (type(d) == "table" and d[1]) or nil
     end
+    for area, n in pairs(G.FOREVER_DUNGEONS) do names[area] = names[area] or n end
     for id in pairs(B.DB.QuestPointers or {}) do
         local zos = NS.Q(id, "zoneOrSort")
         local area = DungeonOf(zos)
