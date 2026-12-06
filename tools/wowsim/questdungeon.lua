@@ -13,6 +13,8 @@ QUEST[202] = { name = "The Defias Brotherhood II", questLevel = 22, requiredLeve
 QUEST[203] = { name = "The Unsent Letter", questLevel = 22, requiredLevel = 16, zoneOrSort = 40, startedBy = { nil, nil, { 9000 } }, finishedBy = { { 21 } } }
 QUEST[204] = { name = "Oh Brother...", questLevel = 20, requiredLevel = 15, zoneOrSort = 1581, startedBy = { { 21 } }, finishedBy = { { 21 } } }
 QUEST[205] = { name = "Horde Deadmines", questLevel = 20, requiredLevel = 15, zoneOrSort = 1581, startedBy = { { 22 } }, finishedBy = { { 22 } }, requiredRaces = 2 }
+QUEST[209] = { name = "Alliance Deadmines (Forever mask)", questLevel = 55, requiredLevel = 50, zoneOrSort = 1581, startedBy = { { 21 } }, finishedBy = { { 21 } }, requiredRaces = 4294967373 }
+QUEST[210] = { name = "Horde Deadmines (Forever mask)", questLevel = 20, requiredLevel = 15, zoneOrSort = 1581, startedBy = { { 22 } }, finishedBy = { { 22 } }, requiredRaces = 8589934770 }
 QUEST[207] = { name = "Mapping the Way Forward", questLevel = 60, requiredLevel = 55, zoneOrSort = 16985, startedBy = { { 21 } }, finishedBy = { { 21 } } }
 QUEST[208] = { name = "Important Heirlooms", questLevel = 15, requiredLevel = 10, zoneOrSort = 16919, startedBy = { { 21 } }, finishedBy = { { 21 } } }
 QUEST[206] = { name = "Underground Assault", questLevel = 30, requiredLevel = 25, zoneOrSort = 1581, startedBy = { { 21 } }, finishedBy = { { 21 } } }
@@ -38,7 +40,9 @@ HBD.GetWorldCoordinatesFromZone = function(self, x, y, map) if map == 291 then r
 C_Map.GetAreaInfo = function(a) return ({ [12] = "Elwynn Forest", [40] = "Westfall", [1581] = "The Deadmines" })[a] end
 UnitRace = function() return "Human", "Human", 1 end
 UnitClass = function() return "Hunter", "HUNTER", 3 end
-bit = bit or { band = function(a, b) local r, m = 0, 1; while a > 0 and b > 0 do if a % 2 == 1 and b % 2 == 1 then r = r + m end; a, b, m = math.floor(a / 2), math.floor(b / 2), m * 2 end; return r end }
+-- a bit.band that, like the game's, can't handle masks above 2^31 (TwizQuest must not rely on it)
+bit = { band = function(a, b) if a >= 2 ^ 31 or b >= 2 ^ 31 then return 0 end local r, m = 0, 1; while a > 0 and b > 0 do if a % 2 == 1 and b % 2 == 1 then r = r + m end; a, b, m = math.floor(a / 2), math.floor(b / 2), m * 2 end; return r end }
+local _unusedBand = { band = function(a, b) local r, m = 0, 1; while a > 0 and b > 0 do if a % 2 == 1 and b % 2 == 1 then r = r + m end; a, b, m = math.floor(a / 2), math.floor(b / 2), m * 2 end; return r end }
 local done, log = {}, {}
 C_QuestLog.IsQuestFlaggedCompleted = function(id) return done[id] or false end
 C_QuestLog.GetLogIndexForQuestID = function(id) return log[id] and 1 or nil end
@@ -68,7 +72,8 @@ local list = G.List(true)
 local dm
 for _, d in ipairs(list) do if d.area == 1581 then dm = d end end
 L("dungeons: " .. #list .. " - " .. dm.name .. " (" .. dm.lo .. "-" .. dm.hi .. ") " .. dm.total .. " quests")
-assert(#list == 3 and dm.total == 4, "human sees 4 Deadmines quests (not the Horde one): " .. dm.total)
+-- 1.26.1: the Forever-size Alliance mask (2^32 + 77) counts for a human, the Horde one (2^33 + 178) doesn't
+assert(#list == 3 and dm.total == 5, "human sees 5 Deadmines quests (not the Horde ones): " .. dm.total)
 -- chains: Defias Brotherhood I -> II -> Unsent Letter, shown once
 local chains = G.Chains(1581)
 for _, c in ipairs(chains) do
@@ -77,7 +82,7 @@ for _, c in ipairs(chains) do
 end
 local found
 for _, c in ipairs(chains) do if table.concat(c.steps, ">") == "201>202>203" then found = true end end
-local dbg = {}; for _, c in ipairs(chains) do dbg[#dbg+1] = table.concat(c.steps, ">") end; assert(found and #chains == 4, "chains: " .. table.concat(dbg, " | "))
+local dbg = {}; for _, c in ipairs(chains) do dbg[#dbg+1] = table.concat(c.steps, ">") end; assert(found and #chains == 5, "chains: " .. table.concat(dbg, " | "))
 -- open the window
 SlashCmdList.QUESTROUTE("dungeon deadmines")
 local fr = TwizQuestDungeonFrame

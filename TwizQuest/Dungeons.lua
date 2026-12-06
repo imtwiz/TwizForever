@@ -61,18 +61,25 @@ local function DungeonOf(area)
 end
 
 -- quests for your race and class (Questie's bit masks; nil/0 = everyone)
+-- 1.26.1: tested with arithmetic, not bit.band. WoW Forever's quest data carries race masks above
+-- 2^32 (Alliance quests are 4294967373 = 2^32 + 77, Horde 8589934770 = 2^33 + 178) and the game's
+-- bit.band gets those wrong, so every quest limited to one faction looked like it wasn't yours: the
+-- dungeon guide lost Krol'dok, Dalaran, Ruins of Lordaeron, the Excavation Site, the Shaper's
+-- Terrace and most classic dungeons, and showed only the quests open to everyone elsewhere.
+local function HasBit(mask, bitIndex)
+    return math.floor(mask / 2 ^ bitIndex) % 2 == 1
+end
+G.HasBit = HasBit
 local function ForMe(id)
-    local band = bit and bit.band
-    if not band then return true end
     local races = NS.Q(id, "requiredRaces")
     if type(races) == "number" and races > 0 then
         local _, _, raceID = UnitRace("player")
-        if raceID and band(races, 2 ^ (raceID - 1)) == 0 then return false end
+        if raceID and not HasBit(races, raceID - 1) then return false end
     end
     local classes = NS.Q(id, "requiredClasses")
     if type(classes) == "number" and classes > 0 then
         local _, _, classID = UnitClass("player")
-        if classID and band(classes, 2 ^ (classID - 1)) == 0 then return false end
+        if classID and not HasBit(classes, classID - 1) then return false end
     end
     return true
 end

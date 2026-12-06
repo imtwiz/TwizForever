@@ -1,5 +1,11 @@
 TwizQuest 1.4.0 - which quests to do, in what order, for the most XP/hour
 
+NEW IN 1.26.1
+  - Fix: the dungeon and zone guides hid every quest limited to one faction
+    (WoW Forever's race masks are too big for the game's bit math), so
+    Krol'dok Stronghold, City of Dalaran, Ruins of Lordaeron, the Excavation
+    Site, the Shaper's Terrace and most classic dungeons were missing.
+
 NEW IN 1.26.0
   - Dungeon guide covers WoW Forever's nine new dungeons: The Hall of Thanes,
     Ruins of Lordaeron, Excavation Site: Wetlands, City of Dalaran, The
