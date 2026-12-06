@@ -70,7 +70,23 @@ local function HasBit(mask, bitIndex)
     return math.floor(mask / 2 ^ bitIndex) % 2 == 1
 end
 G.HasBit = HasBit
+-- 1.26.2: Questie's own race/class test when it's there (it's the one the quest tracker and the
+-- map use, and it knows WoW Forever's races); ours only as the fallback
+local QP
+local function QuestiePlayer()
+    if QP == nil then
+        local ok, m = pcall(function() return QuestieLoader:ImportModule("QuestiePlayer") end)
+        QP = (ok and type(m) == "table" and m.HasRequiredRace and m.HasRequiredClass) and m or false
+    end
+    return QP or nil
+end
 local function ForMe(id)
+    local qp = QuestiePlayer()
+    if qp then
+        local okR, r = pcall(qp.HasRequiredRace, NS.Q(id, "requiredRaces"))
+        local okC, c = pcall(qp.HasRequiredClass, NS.Q(id, "requiredClasses"))
+        if okR and okC then return (r and c) and true or false end
+    end
     local races = NS.Q(id, "requiredRaces")
     if type(races) == "number" and races > 0 then
         local _, _, raceID = UnitRace("player")
@@ -692,6 +708,7 @@ local function NewGuide(cfg)
     function W.Cmd(rest)
         rest = rest and rest:gsub("^%s+", ""):gsub("%s+$", "") or ""
         if rest == "" then W.Toggle(); return end
+        if rest == "check" then G.Check(); return end
         if not NS.Bridge() then NS.Print("Questie is still loading - try again in a moment."); return end
         local area = (kind == "zone" and (rest == "here" or rest == "current")) and CurrentArea() or G.Find(rest, kind)
         if not area then NS.Print(("no %s called \"%s\" with quests for you."):format(kind, rest)); return end
@@ -700,6 +717,37 @@ local function NewGuide(cfg)
 
     guides[kind] = W
     return W
+end
+
+-- 1.26.2: /tq dungeon check - why a quest in your log is or isn't in the dungeon guide
+function G.Check()
+    local B = NS.Bridge()
+    if not B then NS.Print("Questie is still loading - try again in a moment."); return end
+    index, zindex = nil, nil   -- rebuild, so the check sees what the guide would now
+    local idx, zidx = G.BuildIndex()
+    local _, raceName, raceID = UnitRace("player")
+    local nd, nz = 0, 0
+    for _ in pairs(idx or {}) do nd = nd + 1 end
+    for _ in pairs(zidx or {}) do nz = nz + 1 end
+    local qp = QuestiePlayer()
+    NS.Print(("check: %s (race %s), %d dungeons and %d zones with quests for you, Questie race test %s"):format(
+        tostring(raceName), tostring(raceID), nd, nz, qp and "used" or "not found"))
+    local kd = idx and idx[16842]
+    NS.Print("Krol'dok Stronghold: " .. (kd and (#kd .. " quests") or "none") ..
+        " - Questie knows it as a dungeon: " .. tostring((B.ZoneDB:GetDungeons() or {})[16842] ~= nil))
+    local n = C_QuestLog.GetNumQuestLogEntries and C_QuestLog.GetNumQuestLogEntries() or 0
+    for i = 1, n do
+        local info = C_QuestLog.GetInfo(i)
+        if info and not info.isHeader and info.questID then
+            local id = info.questID
+            local zos = NS.Q(id, "zoneOrSort")
+            local d = DungeonOf(zos)
+            local where = d and (idx[d] and "guide: " .. ZoneName(d) or "dungeon " .. tostring(d) .. " not listed")
+                or (type(zos) == "number" and zos > 0 and "zone guide: " .. ZoneName(zos)) or "neither"
+            NS.Print(("  %d %s - zone %s, races %s, for you %s -> %s"):format(id, tostring(info.title), tostring(zos),
+                tostring(NS.Q(id, "requiredRaces")), tostring(ForMe(id)), where))
+        end
+    end
 end
 
 local D = NewGuide({ kind = "dungeon", frameName = "TwizQuestDungeonFrame", title = "Dungeon quests",

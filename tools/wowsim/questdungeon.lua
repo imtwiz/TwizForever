@@ -146,3 +146,8 @@ do
   local all = table.concat(names, "|")
   assert(all:find("The Shaper's Terrace", 1, true) and all:find("The Hall of Thanes", 1, true), all)
 end
+-- 1.26.2: /tq dungeon check runs
+SlashCmdList.QUESTROUTE("dungeon check")
+local saw
+for _, l in ipairs(SIM.log) do if l:find("Krol'dok Stronghold:") then saw = true end end
+assert(saw, "check printed")

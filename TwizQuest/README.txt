@@ -1,5 +1,11 @@
 TwizQuest 1.4.0 - which quests to do, in what order, for the most XP/hour
 
+NEW IN 1.26.2
+  - The guides use Questie's own race/class test, which knows WoW Forever's
+    races (Skyborne's flag isn't 2^(race ID - 1)); faction quests were still
+    hidden for those characters.
+  - /tq dungeon check: for every quest in your log, which guide it's in and why.
+
 NEW IN 1.26.1
   - Fix: the dungeon and zone guides hid every quest limited to one faction
     (WoW Forever's race masks are too big for the game's bit math), so
@@ -56,7 +62,8 @@ NEW IN 1.23.0
     first, then the nearest pick-up, then the dungeon itself), with the
     waypoint kept on it as you go ("Auto: on"). Click any step for a waypoint.
     It updates live as you pick up, progress and turn in quests.
-    /tq dungeon deadmines opens it straight on a dungeon.
+    /tq dungeon check  - why each quest in your log is or isn't in the dungeon guide
+  /tq dungeon deadmines opens it straight on a dungeon.
 
 NEW IN 1.22.2
   - Never stuck on "Planning...": a finished plan is now handed to the window
