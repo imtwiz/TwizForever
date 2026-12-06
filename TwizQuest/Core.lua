@@ -12,6 +12,7 @@ NS.DEFAULTS = {
     maxAbove  = 3,     -- skip quests more than this many levels above you
     maxDist   = 3000,  -- yards; ignore quest givers farther than this
     elites    = false, -- plan quests that need elite kills
+    closest   = true,  -- solo: go to the closest stop next (pick-up, objective, turn-in) (/tq closest)
     autoWay   = true,  -- put a waypoint on step 1 automatically
     service   = true,  -- add a sell & repair stop when bags are nearly full or gear is breaking
     sellAt    = 2,     -- free bag slots that trigger the sell stop

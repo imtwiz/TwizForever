@@ -32,6 +32,7 @@ NS.ADDONS = {
             { "Set waypoints automatically", function(d) return T(d.autoWay) end, flip("way") },
             { "Accept quests automatically", function(d) return T(d.autoAccept) end, flip("accept") },
             { "Include elite quests", function(d) return T(d.elites) end, flip("elites") },
+            { "Solo: closest stop next", function(d) return NotFalse(d.closest) end, flip("closest") },
             { "Sell & repair stops", function(d) return T(d.service) end, flip("service") },
             { "Minimap button", function(d) return NotFalse(d.minimap) end, flip("minimap") },
             { "Keyboard dialogue (1-9)", function(d) return NotFalse(d.talkKeys) end, flip("talk") },

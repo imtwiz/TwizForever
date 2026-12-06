@@ -1117,6 +1117,7 @@ local function Help()
     print("  /tq time 60      - minutes of play to plan (now " .. NS.db.horizon .. ")")
     print("  /tq above 3      - max levels above you a quest can be (now " .. NS.db.maxAbove .. ")")
     print("  /tq range 3000   - max yards to a quest giver (now " .. NS.db.maxDist .. ")")
+    print("  /tq closest      - solo: always the closest stop next (now " .. (NS.db.closest ~= false and "on" or "off") .. ")")
     print("  /tq elites       - include quests with elite kills (now " .. (NS.db.elites and "on" or "off") .. ")")
     print("  /tq way          - auto-waypoint step 1 (now " .. (NS.db.autoWay and "on" or "off") .. ")")
     print("  /tq learned      - what it has learned about how you play")
@@ -1192,6 +1193,10 @@ SlashCmdList.QUESTROUTE = function(msg)
         NS.FlightsCmd(rest); return
     elseif cmd == "line" then
         NS.LineCmd(); return
+    elseif cmd == "closest" then
+        NS.db.closest = NS.db.closest == false
+        NS.Print("solo: closest stop next " .. (NS.db.closest and "on" or "off - the plan's order is the most XP an hour"))
+        NS.MarkDirty(); NS.Replan(); return
     elseif cmd == "trainer" then
         NS.db.trainer = NS.db.trainer == false
         NS.Print("class trainer stop after even levels " .. (NS.db.trainer and "on" or "off"))

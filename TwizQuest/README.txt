@@ -1,5 +1,11 @@
 TwizQuest 1.4.0 - which quests to do, in what order, for the most XP/hour
 
+NEW IN 1.27.0
+  - Solo, the route goes to the closest stop next: still the quests worth the
+    most XP an hour, but always the nearest ready pick-up, kill area or
+    turn-in first (by travel time, flights and hearthstone included). Group
+    plans keep the group order. /tq closest turns it off.
+
 NEW IN 1.26.2
   - The guides use Questie's own race/class test, which knows WoW Forever's
     races (Skyborne's flag isn't 2^(race ID - 1)); faction quests were still

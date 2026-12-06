@@ -681,6 +681,39 @@ local function Improve(route, start)
     end
 end
 
+-- 1.27.0: solo, the stops go closest first. The quests are still the ones worth the most XP an
+-- hour, but you're never sent across the zone while a pick-up, kill area or turn-in waits next to
+-- you: from where you stand, the next stop is always the nearest one (by travel time, so a flight
+-- or your hearthstone still counts) that's ready - a quest's pick-up before its objectives, its
+-- objectives before its turn-in.
+local function NearestOrder(route, start)
+    local left, out, prev = {}, {}, start
+    for i, st in ipairs(route) do left[i] = st end
+    while #left > 0 do
+        local bestI, bestC
+        for i, st in ipairs(left) do
+            local ready = true
+            for _, o in ipairs(left) do
+                if o ~= st and o.q == st.q and (o.role or 0) < (st.role or 0) then ready = false; break end
+            end
+            if ready then
+                local c = Leg(prev, st)
+                if not bestC or c < bestC then bestI, bestC = i, c end
+            end
+        end
+        bestI = bestI or 1
+        local st = table.remove(left, bestI)
+        out[#out + 1] = st
+        prev = st
+    end
+    return out
+end
+NS.NearestOrder = NearestOrder
+
+function NS.ClosestFirst()
+    return NS.db and NS.db.closest ~= false and not NS.groupMode
+end
+
 local function BuildRoute(cands, free, start)
     local H = NS.db.horizon * 60
     for _, q in ipairs(cands) do
@@ -724,6 +757,7 @@ local function BuildRoute(cands, free, start)
         end
     end
     Improve(route, start)
+    if NS.ClosestFirst() then route = NearestOrder(route, start) end
     return route
 end
 
