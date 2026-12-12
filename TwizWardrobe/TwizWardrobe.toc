@@ -1,0 +1,9 @@
+## Interface: 16001
+## Title: TwizWardrobe
+## Notes: Wears a saved gear set for each druid form: one in Bear Form, another in Cat Form (and one in caster form if you like). Saves what you have on with /ward save bear|cat|caster. /ward
+## Author: Alan Sherbourne
+## Version: 1.0.0
+## SavedVariablesPerCharacter: TwizWardrobeCharDB
+## IconTexture: Interface\Icons\INV_Chest_Cloth_17
+
+TwizWardrobe.lua

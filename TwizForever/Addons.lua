@@ -150,6 +150,17 @@ NS.ADDONS = {
         actions = { { "Opener: Pounce", "opener pounce" }, { "Opener: Ravage", "opener ravage" }, { "Status", "status" } },
     },
     {
+        name = "TwizWardrobe", slash = "TWIZWARDROBE", cmd = "/ward", icon = "Interface\\Icons\\INV_Chest_Cloth_17",
+        blurb = "A gear set for each druid form: shift into Bear or Cat Form (or back to caster) and its set goes on. Save what you're wearing with /ward save bear, cat or caster.",
+        db = function() return TwizWardrobeCharDB end,
+        settings = {
+            { "Switch sets with my form", function(d) return NotFalse(d.on) end, function(on) return on and "on" or "off" end },
+            { "Chat line when a set goes on", function(d) return T(d.chat) end, flip("chat") },
+        },
+        actions = { { "Save Bear set (what I wear now)", "save bear" }, { "Save Cat set (what I wear now)", "save cat" },
+            { "Save Caster set (what I wear now)", "save caster" }, { "List sets", "list" } },
+    },
+    {
         name = "TwizOpen", slash = "AUTOOPEN", cmd = "/ao", icon = "Interface\\Icons\\INV_Box_02",
         blurb = "Opens chests, boxes, gifts, clams and other containers in your bags - never in combat, while looting, or at a vendor, bank, mailbox, trade or AH.",
         db = function() return AutoOpenDB end,
