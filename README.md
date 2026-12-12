@@ -4,7 +4,7 @@ Custom addons for World of Warcraft: Forever (interface 16001), written by Alan 
 
 | Addon | What it does | Version |
 |---|---|---|
-| **TwizForever** | One menu for all the Twiz addons (`/twiz` or the minimap gear): what each does, turn addons on/off, flip their main settings, one-click actions, error counts per addon. | 1.3.23 |
+| **TwizForever** | One menu for all the Twiz addons (`/twiz` or the minimap gear): what each does, turn addons on/off, flip their main settings, one-click actions, error counts per addon. | 1.3.24 |
 | **TwizAH** | Auction House profit tool: what to post, for how long and at what price (deposits, AH cut and learned sell speed included), when to vendor instead, deals, low bids, market movers, smelt-or-sell ore, craft-or-sell for every profession, Buy All Supplies for profitable crafts, cheapest missing recipes with Buy All and a max spend, undercut watch with cancel-and-repost, and one-click AH mail collection. | 2.5.0 |
 | **TwizQuest** | Plans which quests to do and in what order for the most XP per hour from where you stand, using Questie's database. Learns your kill speed, rest time, travel speed and real XP rates; counts quest items in your bank; plans around rested XP, groups, sell & repair stops; target key; log cleanup; keyboard dialogue (1-9, no Space) and flight timers built in; hearthstone and timed flights in the plan; quest item button; best reward pick; class trainer stops; minimap line. | 1.27.1 |
 | **TwizCraft** | Cheapest path to level each profession: recipe per skill range, how many, shopping list, cheapest shopping route, buy from vendors/AH, craft straight from the window, and tracks AH purchases waiting in your mailbox. Learns your real skill-up odds. | 1.13.1 |
@@ -13,7 +13,7 @@ Custom addons for World of Warcraft: Forever (interface 16001), written by Alan 
 | **TwizHeal** | Heals from the game's own party and raid frames: hover a frame and press one key, or Alt+click it (Alt+right = fast heal, Ctrl+Alt = HoT); right-sized ranks, smart HoTs, tanks > healers > dps priority when the game lets addons read health; druids drop forms first. | 1.3.0 |
 | **TwizHunt** | One-key hunter: Auto Shot, pet attack, Hunter's Mark, Summon Hawk, Serpent Sting, Concussive Shot, Arcane Shot on one key (Raptor Strike on the same key in melee range); melee key with Wing Clip, and Mongoose Bite / Counterattack when allowed; Kill Command; aspect and pet care out of combat; ammo (fills your quiver / ammo pouch with the best ammo you can use) and pet food restock at vendors; interrupt on the Shoot/Melee keys in a fight. | 1.9.3 |
 | **TwizRogue** | One-key rogue: opener from Stealth, Sinister Strike/Mutilate x3 -> Eviscerate, Riposte / Surprise Attack when allowed, poisons on your weapons out of combat, Kick/Gouge key, Flash Powder and poison restock; Kick on the attack key in a fight. | 1.2.4 |
-| **TwizWardrobe** | A gear set per druid form: Bear, Cat and caster. Save what you wear with `/ward save bear` (or cat, caster); shifting puts the set on (weapons at once in a fight, armor when it ends). | 1.0.0 |
+| **TwizWardrobe** | A gear set per druid form: Bear, Cat and caster. Save what you wear with `/tw save bear` (or cat, caster); shifting puts the set on (weapons at once in a fight, armor when it ends). | 1.0.1 |
 | **TwizWarrior** | One-key warrior: auto attack, Battle Shout when missing, Rend once, Heroic Strike, Execute, Overpower, Revenge and Victory Rush when usable; Charge/Intercept and interrupt keys; interrupt on the attack key in a fight. | 1.3.3 |
 | **TwizDruid** | Feral druid keys: cat (Prowl, Pounce/Ravage from stealth, Rake and Claw), finisher (Rip, Ferocious Bite), bear (Lacerate, Maul, Bash); Faerie Fire once per target and Feral Charge on the same keys; one step per press on one secure button (the YEMS method), shifting into the right form. | 1.4.0 |
 | **TwizMage** | One-key mage: Counterspell (in a fight, when ready), Fire Blast and Frostbolt on one key; armor up and conjured water, food and mana gem out of combat; Frost Nova, Polymorph (mouse-over), Blink and Mana (gem / Evocation / drink) keys; rune restock at reagent vendors. | 1.0.3 |
@@ -48,7 +48,7 @@ Fully restart the game (not just `/reload`) the first time.
 | TwizChef | `/chef` | `/chef help` |
 | TwizHunt | `/hunt` | `/hunt help` |
 | TwizRogue | `/rogue` | `/rogue help` |
-| TwizWardrobe | `/ward` | `/ward`, `/wardrobe` |
+| TwizWardrobe | `/tw` | `/tw`, `/wardrobe` |
 | TwizWarrior | `/warrior` | `/warrior help` |
 | TwizDruid | `/druid` | `/druid` |
 | TwizMage | `/mage` | `/mage help` |

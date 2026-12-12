@@ -1,6 +1,6 @@
 -- TwizWardrobe: a gear set per druid form. Put on what you want for Bear Form and type
--- /ward save bear; the same for Cat Form (/ward save cat) and, if you want, caster form
--- (/ward save caster). From then on, shifting into a form puts its set on.
+-- /tw save bear; the same for Cat Form (/tw save cat) and, if you want, caster form
+-- (/tw save caster). From then on, shifting into a form puts its set on.
 --
 -- The game doesn't let anyone change armor in a fight: there, weapons (main hand, off hand,
 -- ranged/relic) change at once and the rest goes on the moment the fight ends. Items are found in
@@ -192,21 +192,21 @@ ev:SetScript("OnEvent", function(_, event, a1)
 end)
 
 ------------------------------------------------------------------------
--- /ward
+-- /tw
 ------------------------------------------------------------------------
-local HELP = "/ward save bear|cat|caster - save what you have on | wear bear|cat|caster | list | clear bear|cat|caster | on | off | chat"
-SLASH_TWIZWARDROBE1 = "/ward"
+local HELP = "/tw save bear|cat|caster - save what you have on | wear bear|cat|caster | list | clear bear|cat|caster | on | off | chat"
+SLASH_TWIZWARDROBE1 = "/tw"
 SLASH_TWIZWARDROBE2 = "/wardrobe"
 SLASH_TWIZWARDROBE3 = "/twizwardrobe"
 SlashCmdList["TWIZWARDROBE"] = function(msg)
     local cmd, rest = (msg or ""):lower():match("^%s*(%S*)%s*(.-)%s*$")
     if (cmd == "save" or cmd == "wear" or cmd == "clear") and not NAMES[rest] then
-        Print("which set? bear, cat or caster - e.g. /ward " .. cmd .. " bear"); return
+        Print("which set? bear, cat or caster - e.g. /tw " .. cmd .. " bear"); return
     end
     if cmd == "save" then
         NS.Save(rest)
     elseif cmd == "wear" then
-        if not db.sets[rest] then Print("no " .. NAMES[rest] .. " set saved yet - /ward save " .. rest); return end
+        if not db.sets[rest] then Print("no " .. NAMES[rest] .. " set saved yet - /tw save " .. rest); return end
         NS.Wear(rest)
         if InCombatLockdown() then Print("in a fight: weapons now, the rest when it ends") end
     elseif cmd == "clear" then

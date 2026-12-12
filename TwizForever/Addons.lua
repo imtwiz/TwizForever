@@ -150,8 +150,8 @@ NS.ADDONS = {
         actions = { { "Opener: Pounce", "opener pounce" }, { "Opener: Ravage", "opener ravage" }, { "Status", "status" } },
     },
     {
-        name = "TwizWardrobe", slash = "TWIZWARDROBE", cmd = "/ward", icon = "Interface\\Icons\\INV_Chest_Cloth_17",
-        blurb = "A gear set for each druid form: shift into Bear or Cat Form (or back to caster) and its set goes on. Save what you're wearing with /ward save bear, cat or caster.",
+        name = "TwizWardrobe", slash = "TWIZWARDROBE", cmd = "/tw", icon = "Interface\\Icons\\INV_Chest_Cloth_17",
+        blurb = "A gear set for each druid form: shift into Bear or Cat Form (or back to caster) and its set goes on. Save what you're wearing with /tw save bear, cat or caster.",
         db = function() return TwizWardrobeCharDB end,
         settings = {
             { "Switch sets with my form", function(d) return NotFalse(d.on) end, function(on) return on and "on" or "off" end },
