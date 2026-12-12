@@ -710,6 +710,65 @@ local function NearestOrder(route, start)
 end
 NS.NearestOrder = NearestOrder
 
+-- 1.27.1: solo with closest-first on, the route is built nearest-first from every quest worth
+-- doing, not only reordered: 1.27.0 kept the quests picked for the most XP an hour and only put
+-- them in distance order, so a quest right next to you that didn't make that pick was never
+-- suggested, and your hearthstone counted as "close" (a quest by your inn could come first).
+-- Now each next stop is the nearest ready one on foot (a flight only when it saves real time):
+-- a pick-up starts a quest while your log has room, a quest's objectives come after its pick-up,
+-- its turn-in after its objectives. It runs until the plan's time is used up; quests begun by
+-- then keep their remaining stops, in the same nearest-first order.
+local function FootLeg(a, b)
+    local walk = NS.TravelTime(NS.Dist(a.x, a.y, b.x, b.y))
+    if NS.TravelVia and not a.isStart then return (NS.TravelVia(a, b, walk)) end
+    return walk
+end
+local function BuildNearest(cands, free, start, H)
+    local left = {}      -- [q] = its stops not in the route yet
+    local begun = {}     -- quests in your log or picked up on the route
+    for _, q in ipairs(cands) do
+        local l = {}
+        for i, st in ipairs(q.stops) do l[i] = st end
+        left[q] = l
+        if q.active then begun[q] = true end
+    end
+    local function ready(q, st)
+        for _, o in ipairs(left[q]) do
+            if o ~= st and (o.role or 0) < (st.role or 0) then return false end
+        end
+        return true
+    end
+    local route, prev, T, picked = {}, start, 0, 0
+    local function nextStop(onlyBegun)
+        local bestQ, bestI, bestC
+        for q, l in pairs(left) do
+            if #l > 0 and (begun[q] or (not onlyBegun and picked < free)) then
+                for i, st in ipairs(l) do
+                    if ready(q, st) and (begun[q] or st.role == 1) then
+                        local c = FootLeg(prev, st)
+                        -- an objective it can't place ("Finish: ...") sits where you stand: last, not first
+                        local rank = st.kind == "todo" and c + 100000 or c
+                        if not bestC or rank < bestC then bestQ, bestI, bestC = q, i, rank end
+                    end
+                end
+            end
+        end
+        return bestQ, bestI, bestC
+    end
+    while true do
+        local q, i, c = nextStop(T >= H)
+        if not q then break end
+        local st = table.remove(left[q], i)
+        if not begun[q] then begun[q] = true; picked = picked + 1 end
+        route[#route + 1] = st
+        T = T + FootLeg(prev, st) + (st.work or 0)
+        prev = st
+        Yield()
+    end
+    return route
+end
+NS.BuildNearest = BuildNearest
+
 function NS.ClosestFirst()
     return NS.db and NS.db.closest ~= false and not NS.groupMode
 end
@@ -721,6 +780,7 @@ local function BuildRoute(cands, free, start)
         q.rate = (t > 0) and xp / t or 0
     end
     table.sort(cands, function(a, b) return a.rate > b.rate end)
+    if NS.ClosestFirst() then return BuildNearest(cands, free, start, H) end
     local pool = {}
     for i = 1, math.min(#cands, 80) do pool[i] = cands[i] end
 
@@ -757,7 +817,6 @@ local function BuildRoute(cands, free, start)
         end
     end
     Improve(route, start)
-    if NS.ClosestFirst() then route = NearestOrder(route, start) end
     return route
 end
 

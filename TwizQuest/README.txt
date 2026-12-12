@@ -1,5 +1,12 @@
 TwizQuest 1.4.0 - which quests to do, in what order, for the most XP/hour
 
+NEW IN 1.27.1
+  - Closest-first now really goes to the nearest quest: solo, the route is
+    built nearest-first from every quest worth doing (1.27.0 only reordered
+    the quests picked for the most XP an hour, so a quest right next to you
+    could be left out), on foot - your hearthstone no longer makes a quest by
+    your inn count as close. Objectives TwizQuest can't place go last.
+
 NEW IN 1.27.0
   - Solo, the route goes to the closest stop next: still the quests worth the
     most XP an hour, but always the nearest ready pick-up, kill area or

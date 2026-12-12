@@ -32,6 +32,7 @@ local ZoneDB = { GetUiMapIdByAreaId = function(_, a) if a == 1581 then return 29
 assert(src:find("GetDungeons"), "zone mock not injected")
 assert(loadstring(src))()
 local ns = TwizQuest
+ns.db.closest = false   -- this test checks the waypoint hand-over on the XP-rate route (1.27.1 builds closest-first from every quest)
 local L = function(s) SIM.log[#SIM.log + 1] = s end
 -- the dungeon map (291) is another instance: no distance from Elwynn
 local HBD = LibStub("HereBeDragons-2.0")

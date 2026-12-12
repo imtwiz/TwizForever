@@ -1,4 +1,4 @@
--- TwizQuest 1.27.0: solo, the route goes to the closest ready stop next
+-- TwizQuest 1.27.0 / 1.27.1: solo, the route goes to the closest ready stop next
 local f = io.open(REPO .. "/tools/wowsim/quest.lua"); local src = f:read("*a"); f:close()
 src = src:sub(1, src:find("%-%- 1%) fresh plan") - 1)
 assert(loadstring(src))()
@@ -34,3 +34,30 @@ ns.Replan(); SIM.Advance(12)
 local r = ns._plan().route
 local prev, ok = { x = r.x or 0, y = r.y or 0 }, true
 L("plan: " .. #r .. " stops")
+
+-- 1.27.1: built nearest-first from every candidate, not only the XP-rate pick
+do
+  local C = { id = 3, xp = 100, stops = {} }   -- low XP, right next to you
+  local D = { id = 4, xp = 9000, stops = {} }  -- huge XP, far
+  local E = { id = 5, xp = 500, active = true, stops = {} }  -- in your log, objective unknown
+  local function add(q, role, x, y, kind) local t = { q = q, role = role, x = x, y = y, work = 10, kind = kind }; q.stops[#q.stops + 1] = t; return t end
+  add(C, 1, 20, 0); add(C, 2, 40, 0); add(C, 3, 20, 0)
+  add(D, 1, 2000, 0); add(D, 2, 2100, 0); add(D, 3, 2000, 0)
+  add(E, 2, 0, 0, "todo"); add(E, 3, 60, 0)
+  local r = ns.BuildNearest({ D, C, E }, 5, { x = 0, y = 0, isStart = true }, 3600)
+  local ids = {}
+  for i, st in ipairs(r) do ids[i] = st.q.id .. ":" .. st.role end
+  L("nearest build: " .. table.concat(ids, " "))
+  assert(r[1].q == C, "the low-XP quest next to you comes first")
+  assert(ids[#ids - 2] ~= nil)
+  -- the unplaced objective isn't first and comes before its turn-in
+  local todoAt, turnAt
+  for i, st in ipairs(r) do if st.q == E and st.role == 2 then todoAt = i end; if st.q == E and st.role == 3 then turnAt = i end end
+  assert(todoAt and turnAt and todoAt > 1 and todoAt < turnAt, "todo not first, before its turn-in")
+  -- log full: no new quests picked up, only the one in your log
+  local r2 = ns.BuildNearest({ D, C, E }, 0, { x = 0, y = 0, isStart = true }, 3600)
+  for _, st in ipairs(r2) do assert(st.q == E, "log full: only quests already in it") end
+  -- the plan's time runs out: no new quests after it
+  local r3 = ns.BuildNearest({ D, C, E }, 5, { x = 0, y = 0, isStart = true }, 30)
+  for _, st in ipairs(r3) do assert(st.q ~= D, "the far quest doesn't fit 30 s") end
+end
