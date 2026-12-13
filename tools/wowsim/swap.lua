@@ -1,4 +1,4 @@
--- TwizSwap 1.0.0 / 1.1.0 (small bar): ask, accept, leave; host
+-- TwizSwap 1.0.0 / 1.1.0 (small bar) / 1.2.0 (LayerSwap as the engine): ask, accept, leave; host
 local L = function(s) SIM.log[#SIM.log + 1] = s end
 local sent, joined, inGroup, leader, members, invited, accepted, declined, left = {}, {}, false, false, 1, {}, 0, 0, 0
 GetChannelName = function(n) if n == "layer" then return joined.layer and 5 or 0 end return 0 end
@@ -75,3 +75,31 @@ ns.Swap("button"); assert(ns.Ask())
 SIM.Advance(95)
 assert(not ns.Ask() and ns.Short() ~= "Asking...", "ask expired on its own")
 L("after 95 s: " .. ns.Status())
+
+-- 1.2.0: with LayerSwap installed, a click is LayerSwap's own Swap and its windows stay hidden
+local lsSwaps, lsHost = 0, 0
+LayerSwapDB = { hosting = false }
+local lsPanel = CreateFrame("Frame", "LayerSwapPanel"); lsPanel:Show()
+local lsMini = CreateFrame("Button", "LayerSwapMini"); lsMini:Show()
+local swapBtn = CreateFrame("Button", "LayerSwapPanelSwapButton")
+swapBtn.GetText = function() return "Leave group & swap" end
+local hostBtn = CreateFrame("Button", "LayerSwapPanelHostButton")
+hostBtn:SetScript("OnClick", function() lsHost = lsHost + 1; LayerSwapDB.hosting = not LayerSwapDB.hosting end)
+LayerSwap_SwapKey = function() lsSwaps = lsSwaps + 1 end
+ns.KeepHidden()
+assert(not lsPanel:IsShown() and not lsMini:IsShown(), "LayerSwap windows hidden")
+lsMini:Show(); assert(not lsMini:IsShown(), "and kept hidden")
+sent = {}
+bar:GetScript("OnClick")(bar, "LeftButton")
+assert(lsSwaps == 1 and #sent == 0, "click = LayerSwap's swap, nothing of our own sent")
+bar:GetScript("OnClick")(bar, "RightButton")
+assert(lsHost == 1 and LayerSwapDB.hosting, "right-click = LayerSwap's hosting")
+ns.Refresh(); assert(ns.Short() == "Leave group & swap", "bar shows LayerSwap's button text")
+-- no double hosting: TwizSwap's own host stays quiet
+local before = #invited
+ns.db.host = true
+SIM.Fire("CHAT_MSG_CHANNEL", "inv layer pls", "Guest2", "", "", "", "", 0, 5, "layer")
+assert(#invited == before, "TwizSwap doesn't host while LayerSwap does")
+SlashCmdList.TWIZSWAP("own"); assert(not ns.UseLayerSwap())
+SlashCmdList.TWIZSWAP("own"); assert(ns.UseLayerSwap())
+L("LayerSwap engine: swaps " .. lsSwaps .. ", host toggles " .. lsHost)

@@ -1,5 +1,10 @@
 TwizSwap - layer swaps for WoW: Forever
 
+With LayerSwap installed, TwizSwap asks through it (LayerSwap's hosts only answer LayerSwap):
+the bar's click is LayerSwap's Swap, right-click is LayerSwap's Host on/off, and LayerSwap's
+own window, mini bar and minimap button stay hidden. /ts own uses TwizSwap's own engine instead;
+/ts lsui lets LayerSwap's window show again.
+
 The small TwizSwap bar: left-click swaps, right-click turns hosting on/off (green dot = hosting),
 shift-drag moves it, hover shows what's going on.
 

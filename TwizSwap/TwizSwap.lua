@@ -13,6 +13,10 @@
 -- No cooldowns, timers or swap limits of its own: it asks in a fight, while dead, as often as you
 -- click. Whatever the game itself refuses, it refuses.
 --
+-- 1.2.0: with LayerSwap installed, TwizSwap is its face instead: a click is LayerSwap's own Swap (its
+-- hosts answer it), right-click is LayerSwap's Host on/off, and LayerSwap's windows stay hidden.
+-- /ts own switches back to TwizSwap's own engine below; /ts lsui lets LayerSwap's window show again.
+--
 -- Hosting: with Host on, TwizSwap invites players who ask for a layer in the layer channel or by
 -- whisper ("inv layer"), so others can swap through you.
 --
@@ -70,9 +74,63 @@ local function ChannelIndex()
     return (type(id) == "number" and id > 0) and id or nil
 end
 
+------------------------------------------------------------------------
+-- 1.2.0: LayerSwap as the engine, TwizSwap as the face. With LayerSwap installed (and /ts own off),
+-- a click is LayerSwap's own Swap - its hosts answer it - and LayerSwap's windows (panel, mini bar,
+-- minimap button) are kept hidden. Right-click turns LayerSwap's hosting on/off; TwizSwap doesn't
+-- host itself then (no double invites).
+------------------------------------------------------------------------
+local HIDE = { "LayerSwapPanel", "LayerSwapMini", "LayerSwapMiniLogo", "LibDBIcon10_LayerSwap" }
+local hooked = {}
+function NS.UseLayerSwap()
+    return db and not db.own and type(_G.LayerSwap_SwapKey) == "function"
+end
+local function KeepHidden()
+    if not NS.UseLayerSwap() or db.showLayerSwap then return end
+    for _, name in ipairs(HIDE) do
+        local f = _G[name]
+        if f and f.Hide then
+            if f:IsShown() then f:Hide() end
+            if not hooked[f] then
+                hooked[f] = true
+                hooksecurefunc(f, "Show", function(self)
+                    if NS.UseLayerSwap() and not db.showLayerSwap then self:Hide() end
+                end)
+            end
+        end
+    end
+end
+NS.KeepHidden = KeepHidden
+local function LSButton(name)
+    local b = _G[name]
+    return b and b.GetText and b or nil
+end
+-- LayerSwap's Swap button text, as its panel would show it ("Swap layer", "Leave group & swap", "Stop"...)
+function NS.LayerSwapLabel()
+    local b = LSButton("LayerSwapPanelSwapButton")
+    local t = b and b:GetText()
+    return (type(t) == "string" and t ~= "") and t or "Swap layer"
+end
+function NS.LayerSwapHosting()
+    return type(LayerSwapDB) == "table" and LayerSwapDB.hosting and true or false
+end
+function NS.LayerSwapToggleHost()
+    local b = LSButton("LayerSwapPanelHostButton")
+    if b and b:GetScript("OnClick") then b:GetScript("OnClick")(b)
+    elseif SlashCmdList and SlashCmdList.LAYERSWAP then SlashCmdList.LAYERSWAP("host") end
+    KeepHidden()
+end
+
 -- 1. the click: leave a group, ask
 function NS.Swap(via)
     if not db then return end
+    if NS.UseLayerSwap() then
+        Log("LayerSwap swap", via or "?")
+        _G.LayerSwap_SwapKey()   -- LayerSwap's own key: asks, accepts, leaves (with your edits to it)
+        KeepHidden()
+        if NS.Refresh then NS.Refresh() end
+        return
+    end
     if InInstance() then SetStatus("No layers in an instance - swap in the open world."); return end
     local now = GetTime()
     if IsInGroup() then
@@ -148,6 +206,7 @@ end
 local lastInvite = {}   -- [name] = the ask line's time - one invite per ask, not per echo
 local function CanHost()
     if not db or not db.host then return false end
+    if NS.UseLayerSwap() then return false end            -- LayerSwap hosts instead
     if ask then return false end                          -- you're asking yourself
     if InInstance() then return false end
     if IsInGroup() then
@@ -199,6 +258,8 @@ ev:SetScript("OnEvent", function(_, event, a1, a2, a3, a4, a5, a6, a7, a8, a9)
     if not db then return end
     if event == "PLAYER_LOGIN" then
         if NS.BuildUI then NS.BuildUI() end
+        -- LayerSwap builds its windows as it goes: keep catching them (cheap - a few name lookups a second)
+        if C_Timer and C_Timer.NewTicker then C_Timer.NewTicker(1, function() pcall(NS.KeepHidden) end) end
         return
     end
     local now = GetTime()
@@ -264,6 +325,14 @@ end)
 ------------------------------------------------------------------------
 local frame
 local function Short()
+    if NS.UseLayerSwap() then
+        local t = NS.LayerSwapLabel()
+        local lower = t:lower()
+        if lower:find("stop") or lower:find("ask") then return t, 1, 0.82, 0 end
+        if lower:find("leave") then return t, 1, 0.5, 0.2 end
+        if lower:find("combat") or lower:find("wait") or lower:find("reading") then return t, 0.7, 0.7, 0.7 end
+        return t, 0.4, 0.9, 0.4
+    end
     if ask and ask.joinedAt and IsInGroup() then return "Leave group", 0.3, 0.6, 1 end
     if ask then return "Asking...", 1, 0.82, 0 end
     if IsInGroup() then return "Leave & swap", 1, 0.5, 0.2 end
@@ -309,6 +378,13 @@ function NS.BuildUI()
     if hl then hl:SetAlpha(0.25); hl:ClearAllPoints(); hl:SetPoint("TOPLEFT", 3, -3); hl:SetPoint("BOTTOMRIGHT", -3, 3) end
 
     frame:SetScript("OnClick", function(_, button)
+        if button == "RightButton" and NS.UseLayerSwap() then
+            NS.LayerSwapToggleHost()
+            NS.Refresh()
+            if GameTooltip:IsOwned(frame) then frame:GetScript("OnEnter")(frame) end
+            return
+        end
+        if button == "LeftButton" and NS.UseLayerSwap() then NS.Swap("button"); return end
         if button == "RightButton" then
             db.host = not db.host
             Print("hosting " .. (db.host and "on" or "off"))
@@ -321,6 +397,16 @@ function NS.BuildUI()
     frame:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
         GameTooltip:SetText("TwizSwap")
+        if NS.UseLayerSwap() then
+            GameTooltip:AddLine("Asking through LayerSwap (its window hidden).", 0.6, 0.8, 1, true)
+            GameTooltip:AddLine(NS.LayerSwapLabel(), 1, 1, 1, true)
+            GameTooltip:AddLine(" ")
+            GameTooltip:AddDoubleLine("LayerSwap hosting", NS.LayerSwapHosting() and "|cff40ff40on|r" or "|cff999999off|r")
+            GameTooltip:AddLine(" ")
+            GameTooltip:AddLine("Left-click: swap   Right-click: hosting   Shift-drag: move", 0.6, 0.6, 0.6, true)
+            GameTooltip:Show()
+            return
+        end
         GameTooltip:AddLine(status, 1, 1, 1, true)
         GameTooltip:AddLine(" ")
         GameTooltip:AddDoubleLine("Hosting", db.host and "|cff40ff40on|r" or "|cff999999off|r")
@@ -359,7 +445,9 @@ function NS.Refresh()
     local label, r, g, b = Short()
     frame.text:SetText(label)
     frame.text:SetTextColor(r, g, b)
-    if db.host then frame.dot:SetVertexColor(0.25, 1, 0.25) else frame.dot:SetVertexColor(0.4, 0.4, 0.4) end
+    KeepHidden()
+    local hosting = NS.UseLayerSwap() and NS.LayerSwapHosting() or (not NS.UseLayerSwap() and db.host)
+    if hosting then frame.dot:SetVertexColor(0.25, 1, 0.25) else frame.dot:SetVertexColor(0.4, 0.4, 0.4) end
 end
 NS.Short = Short
 
@@ -377,7 +465,7 @@ _G["BINDING_NAME_TWIZSWAP_SWAP"] = "Swap layer (leaves a group first)"
 _G["BINDING_NAME_TWIZSWAP_TOGGLE"] = "Show or hide the TwizSwap window"
 
 local function onoff(v) return v and "on" or "off" end
-local HELP = "/ts swap | show | host on|off | leave <seconds>|off | general on|off | guild on|off | chat | log | status"
+local HELP = "/ts swap | show | host on|off | leave <seconds>|off | general on|off | guild on|off | own | lsui | chat | log | status"
 SLASH_TWIZSWAP1 = "/ts"
 SLASH_TWIZSWAP2 = "/twizswap"
 SlashCmdList["TWIZSWAP"] = function(msg)
@@ -398,6 +486,15 @@ SlashCmdList["TWIZSWAP"] = function(msg)
         Print("also ask in " .. (cmd == "general" and "General" or "your guild") .. ": " .. onoff(db[cmd]))
     elseif cmd == "chat" then
         db.chat = not db.chat; Print("chat lines " .. onoff(db.chat))
+    elseif cmd == "own" then
+        db.own = not db.own
+        Print(db.own and "asking and hosting with TwizSwap's own engine (LayerSwap's hosts won't answer it)"
+            or "asking through LayerSwap again (its window hidden)")
+        NS.Refresh()
+    elseif cmd == "lsui" then
+        db.showLayerSwap = not db.showLayerSwap
+        Print("LayerSwap's own window " .. (db.showLayerSwap and "allowed (/ls to open it)" or "hidden"))
+        NS.Refresh()
     elseif cmd == "log" then
         local l = db.log or {}
         Print(#l == 0 and "the log is empty" or ("last " .. math.min(20, #l) .. " lines:"))
