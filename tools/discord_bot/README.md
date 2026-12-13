@@ -10,6 +10,10 @@ Answers questions about the Twiz addons in Discord, using Claude and the docs in
 
 ## Setup (once)
 
+Quick way on Linux without Docker: `cd ~/TwizForever && git pull && bash tools/discord_bot/setup.sh` - asks for the bot token and Claude key, finds the server and #wow-dev, installs and starts the bot as a systemd user service.
+
+By hand:
+
 1. https://discord.com/developers/applications > New Application "Twiz Addons".
    Bot > Reset Token > copy it. (No privileged intents needed.)
 2. OAuth2 > URL Generator: scopes `bot` + `applications.commands`; bot permissions
