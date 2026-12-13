@@ -1,3 +1,4 @@
 .env
 __pycache__/
 twizbot.log*
+.no_message_content

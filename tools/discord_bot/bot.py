@@ -35,7 +35,7 @@ def load_env():
                 os.environ.setdefault(k.strip(), v)
     for k, v in list(os.environ.items()):
         if k in ("DISCORD_TOKEN", "ANTHROPIC_API_KEY", "GUILD_ID", "CHANNEL_IDS", "CLAUDE_MODEL",
-                 "PER_USER_PER_HOUR", "REFRESH_MINUTES", "REPO_DIR", "REPO_URL"):
+                 "PER_USER_PER_HOUR", "REFRESH_MINUTES", "REPO_DIR", "REPO_URL", "CHAT_MODE"):
             os.environ[k] = v.split(" #")[0].split("\t#")[0].strip().strip('"').strip("'")
             if not os.environ[k]:
                 del os.environ[k]
@@ -58,6 +58,18 @@ PER_USER_PER_HOUR = int(os.environ.get("PER_USER_PER_HOUR", "20"))
 REFRESH_MIN = int(os.environ.get("REFRESH_MINUTES", "5"))
 GITHUB = "https://github.com/imtwiz/TwizForever"
 GOLD = 0xF5A623
+# CHAT_MODE=channel: answer every message in CHANNEL_IDS like a chat member
+# CHAT_MODE=mention: only @mentions, replies to the bot and slash commands
+CHAT_MODE = os.environ.get("CHAT_MODE", "channel").lower()
+NO_INTENT_FLAG = Path(__file__).with_name(".no_message_content")
+
+
+def message_content_allowed():
+    """False for 10 minutes after Discord refused the Message Content intent."""
+    try:
+        return time.time() - NO_INTENT_FLAG.stat().st_mtime > 600
+    except FileNotFoundError:
+        return True
 
 claude = anthropic.AsyncAnthropic()  # ANTHROPIC_API_KEY from the environment
 
@@ -95,6 +107,9 @@ commands in `code`. Keep answers under 1500 characters unless asked for detail.
 of Warcraft\\_forever_\\Interface\\AddOns), fully restart the game the first time, download from \
 https://github.com/imtwiz/TwizForever (Code > Download ZIP).
 - For bugs, point people to `/terr bugs` (TwizErrors' error window) so they can copy the error.
+- In the chat channel several people talk at once; their lines start with "Name:". Reply to \
+the latest message like a friendly member of the channel. Small talk gets a short, natural \
+reply (a sentence or two); don't push the addons into every reply.
 - You can chat casually about WoW, but stay on the addons and the game; politely decline \
 anything unrelated or inappropriate.
 
@@ -107,6 +122,9 @@ The documentation:
 class TwizBot(discord.Client):
     def __init__(self):
         intents = discord.Intents.default()  # mentions carry their text without extra intents
+        # chat mode reads every message in the channel: needs Message Content Intent
+        # (Developer Portal > Bot > Privileged Gateway Intents)
+        intents.message_content = CHAT_MODE == "channel" and message_content_allowed()
         super().__init__(intents=intents, allowed_mentions=discord.AllowedMentions.none())
         self.tree = app_commands.CommandTree(self)
         self.recent = defaultdict(deque)
@@ -232,9 +250,43 @@ async def reply_chain(message, limit=6):
     return merged
 
 
+async def channel_history(message, limit=14, max_age=45 * 60):
+    """Recent channel conversation before this message, as alternating turns."""
+    turns = []
+    async for m in message.channel.history(limit=limit, before=message):
+        if (message.created_at - m.created_at).total_seconds() > max_age:
+            break
+        if m.type not in (discord.MessageType.default, discord.MessageType.reply):
+            continue
+        text = m.clean_content.strip()
+        if m.embeds and not text:
+            text = " ".join(filter(None, [m.embeds[0].title, m.embeds[0].description]))[:600]
+        if not text:
+            continue
+        if m.author.id == bot.user.id:
+            turns.append({"role": "assistant", "content": text})
+        else:
+            turns.append({"role": "user", "content": f"{m.author.display_name}: {text}"})
+    turns.reverse()
+    merged = []
+    for t in turns:
+        if merged and merged[-1]["role"] == t["role"]:
+            merged[-1]["content"] += "\n" + t["content"]
+        else:
+            merged.append(t)
+    while merged and merged[0]["role"] != "user":
+        merged.pop(0)
+    return merged
+
+
+latest_in_channel = {}
+
+
 @bot.event
 async def on_message(message):
     if message.author.bot or not bot.user:
+        return
+    if await chat_mode_message(message):
         return
     me = message.guild.me if message.guild else None
     role_hit = bool(me and any(r.is_bot_managed() and r in me.roles for r in message.role_mentions))
@@ -382,5 +434,59 @@ async def ask_cmd(interaction: discord.Interaction, question: str):
         await interaction.followup.send(p)
 
 
+async def chat_mode_message(message):
+    """Chat-mode handling for the bot's own channel. True if handled."""
+    if CHAT_MODE != "channel" or not CHANNELS or not bot.intents.message_content:
+        return False
+    if not in_scope(message.channel):
+        return False
+    ref = message.reference.resolved if message.reference else None
+    if isinstance(ref, discord.Message) and not ref.author.bot:
+        return True   # a reply to another person - their conversation
+    others = [u for u in message.mentions if u.id != bot.user.id and not u.bot]
+    if others and bot.user not in message.mentions:
+        return True   # talking to someone else
+    text = message.clean_content.strip()
+    for name in {bot.user.display_name, bot.user.name}:
+        text = text.replace(f"@{name}", "").strip()
+    if not text:
+        return True   # just a picture or sticker
+    # wait a moment: if more lines come in, answer them together
+    latest_in_channel[message.channel.id] = message.id
+    await asyncio.sleep(2.5)
+    if latest_in_channel.get(message.channel.id) != message.id:
+        return True
+    if not bot.allowed(message.author.id):
+        return True
+    log.info("chat from %s in #%s", message.author, getattr(message.channel, "name", "?"))
+    async with message.channel.typing():
+        history = await channel_history(message)
+        line = f"{message.author.display_name}: {text}"
+        if history and history[-1]["role"] == "user":
+            history[-1]["content"] += "\n" + line
+        else:
+            history.append({"role": "user", "content": line})
+        try:
+            answer = await ask_claude(history)
+        except Exception as e:
+            log.exception("claude failed")
+            answer = failure_text(e)
+    parts = list(chunks(answer))
+    newer = latest_in_channel.get(message.channel.id) != message.id
+    if newer:
+        await message.reply(parts[0])
+    else:
+        await message.channel.send(parts[0])
+    for p in parts[1:]:
+        await message.channel.send(p)
+    return True
+
+
 if __name__ == "__main__":
-    bot.run(TOKEN, log_handler=None)
+    try:
+        bot.run(TOKEN, log_handler=None)
+    except discord.PrivilegedIntentsRequired:
+        log.error("Discord refused Message Content Intent - turn it on in the Developer Portal "
+                  "(Bot > Privileged Gateway Intents). Running in @mention mode for now.")
+        NO_INTENT_FLAG.touch()
+        raise SystemExit(4)  # systemd starts it again, without the intent
