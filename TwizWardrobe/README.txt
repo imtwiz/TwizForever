@@ -4,6 +4,9 @@ TwizWardrobe - a gear set for each druid form (WoW: Forever)
 2. Put on your cat gear and type:                                    /tw save cat
 3. Optional - caster gear for healing/questing in caster form:        /tw save caster
 
+Every item in a set is marked red in your bags (Bagnon or the game's own bags) and its
+tooltip names the set, so you know not to sell it.
+
 From then on, shifting into Bear or Cat Form (or back to caster) puts that set on.
 Travel, aquatic and other forms leave your gear alone.
 
@@ -15,3 +18,4 @@ the fight ends. Items are found in your bags by their exact link first (the ench
 /tw clear cat       forget a set
 /tw on | off        switch sets with your form, or not
 /tw chat            a chat line each time a set goes on
+/tw mark            set items marked red in your bags (on by default)

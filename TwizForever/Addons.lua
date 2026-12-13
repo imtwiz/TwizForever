@@ -156,6 +156,7 @@ NS.ADDONS = {
         settings = {
             { "Switch sets with my form", function(d) return NotFalse(d.on) end, function(on) return on and "on" or "off" end },
             { "Chat line when a set goes on", function(d) return T(d.chat) end, flip("chat") },
+            { "Mark set items red in my bags", function(d) return NotFalse(d.mark) end, flip("mark") },
         },
         actions = { { "Save Bear set (what I wear now)", "save bear" }, { "Save Cat set (what I wear now)", "save cat" },
             { "Save Caster set (what I wear now)", "save caster" }, { "List sets", "list" } },

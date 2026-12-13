@@ -2,6 +2,9 @@
 -- /tw save bear; the same for Cat Form (/tw save cat) and, if you want, caster form
 -- (/tw save caster). From then on, shifting into a form puts its set on.
 --
+-- 1.1.0: every item in a set is marked red in your bags (Bagnon or the game's own bags) and its
+-- tooltip says which set it's in, so you don't sell it. /tw mark turns that off.
+--
 -- The game doesn't let anyone change armor in a fight: there, weapons (main hand, off hand,
 -- ranged/relic) change at once and the rest goes on the moment the fight ends. Items are found in
 -- your bags by their exact link first (so the right enchant wins), then by item ID. One slot is
@@ -148,6 +151,7 @@ function NS.Save(key)
     end
     db.sets[key] = set
     missingTold = {}
+    NS.Changed()
     Print(("%s set saved: %d items. It goes on whenever you shift into %s."):format(NAMES[key], n,
         key == "caster" and "caster form" or (NAMES[key] .. " Form")))
 end
@@ -163,6 +167,130 @@ end
 NS.OnForm = OnForm
 
 ------------------------------------------------------------------------
+-- 1.1.0: set items marked red in your bags (Bagnon and the game's own bags),
+-- and named in their tooltip - so you don't sell them
+------------------------------------------------------------------------
+-- [itemID] = { "Bear", "Cat" } - rebuilt when a set is saved or cleared
+local setItems
+function NS.SetItems()
+    if setItems then return setItems end
+    setItems = {}
+    for _, k in ipairs({ "bear", "cat", "caster" }) do
+        for _, link in pairs(db and db.sets[k] or {}) do
+            local id = ItemID(link)
+            if id then
+                setItems[id] = setItems[id] or {}
+                local t = setItems[id]
+                if t[#t] ~= NAMES[k] then t[#t + 1] = NAMES[k] end
+            end
+        end
+    end
+    return setItems
+end
+local function Changed() setItems = nil; NS.RefreshMarks() end
+NS.Changed = Changed
+
+local marks = setmetatable({}, { __mode = "k" })   -- [button] = { border, tint }
+local function Mark(button, itemID)
+    if not button then return end
+    local on = db and db.mark ~= false and itemID and NS.SetItems()[itemID] ~= nil
+    local m = marks[button]
+    if not on then
+        if m then m[1]:Hide(); m[2]:Hide() end
+        return
+    end
+    if not m then
+        -- a red border on the slot and a red wash over the icon
+        local border = button:CreateTexture(nil, "OVERLAY", nil, 6)
+        border:SetTexture("Interface\\Buttons\\UI-ActionButton-Border")
+        border:SetBlendMode("ADD")
+        border:SetVertexColor(1, 0.1, 0.1, 1)
+        local w = button:GetWidth() or 37
+        if type(w) ~= "number" or w <= 0 then w = 37 end
+        border:SetSize(w * 1.75, w * 1.75)
+        border:SetPoint("CENTER", button, "CENTER", 0, 0)
+        local tint = button:CreateTexture(nil, "OVERLAY", nil, 5)
+        tint:SetColorTexture(1, 0, 0, 0.28)
+        tint:SetAllPoints(button)
+        m = { border, tint }
+        marks[button] = m
+    end
+    m[1]:Show(); m[2]:Show()
+end
+NS.MarkOf = function(button) return marks[button] end
+NS.Mark = Mark
+
+-- the game's own bag windows
+local function MarkDefaultBags()
+    for i = 1, 13 do
+        local f = _G["ContainerFrame" .. i]
+        if f and f:IsShown() then
+            local bag = f.GetBagID and f:GetBagID() or f:GetID()
+            if f.EnumerateValidItems then
+                for _, btn in f:EnumerateValidItems() do
+                    local info = C_Container.GetContainerItemInfo(btn.GetBagID and btn:GetBagID() or bag, btn:GetID())
+                    Mark(btn, info and info.itemID)
+                end
+            else
+                for j = 1, 36 do
+                    local btn = _G["ContainerFrame" .. i .. "Item" .. j]
+                    if btn then
+                        local info = C_Container.GetContainerItemInfo(bag, btn:GetID())
+                        Mark(btn, info and info.itemID)
+                    end
+                end
+            end
+        end
+    end
+    local c = _G.ContainerFrameCombinedBags
+    if c and c:IsShown() and c.EnumerateValidItems then
+        for _, btn in c:EnumerateValidItems() do
+            local info = btn.GetBagID and C_Container.GetContainerItemInfo(btn:GetBagID(), btn:GetID())
+            Mark(btn, info and info.itemID)
+        end
+    end
+end
+
+-- Bagnon (BagBrother's item buttons): marked every time a button redraws its border
+local bagnonButtons = setmetatable({}, { __mode = "k" })
+local function HookBagnon()
+    local BB = _G.BagBrother
+    local Item = BB and BB.Item
+    if not Item or NS.bagnonHooked or type(Item.UpdateBorder) ~= "function" then return end
+    NS.bagnonHooked = true
+    hooksecurefunc(Item, "UpdateBorder", function(self)
+        bagnonButtons[self] = true
+        Mark(self, self.info and self.info.itemID)
+    end)
+end
+
+function NS.RefreshMarks()
+    pcall(MarkDefaultBags)
+    for btn in pairs(bagnonButtons) do
+        pcall(Mark, btn, btn.info and btn.info.itemID)
+    end
+end
+
+-- tooltip: "TwizWardrobe: Bear, Cat set"
+local function TooltipLine(tip, itemID)
+    if not (db and db.mark ~= false and itemID) then return end
+    local sets = NS.SetItems()[itemID]
+    if sets then tip:AddLine("TwizWardrobe: " .. table.concat(sets, ", ") .. " set - keep it", 1, 0.25, 0.25) end
+end
+local function HookTooltip()
+    if TooltipDataProcessor and Enum and Enum.TooltipDataType and Enum.TooltipDataType.Item then
+        TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, function(tip, data)
+            if tip and data then pcall(TooltipLine, tip, data.id) end
+        end)
+    elseif GameTooltip and GameTooltip.HookScript then
+        GameTooltip:HookScript("OnTooltipSetItem", function(tip)
+            local _, link = tip:GetItem()
+            pcall(TooltipLine, tip, ItemID(link))
+        end)
+    end
+end
+
+------------------------------------------------------------------------
 -- events
 ------------------------------------------------------------------------
 local ev = CreateFrame("Frame")
@@ -170,6 +298,8 @@ ev:RegisterEvent("ADDON_LOADED")
 ev:RegisterEvent("PLAYER_ENTERING_WORLD")
 ev:RegisterEvent("UPDATE_SHAPESHIFT_FORM")
 ev:RegisterEvent("PLAYER_REGEN_ENABLED")
+ev:RegisterEvent("PLAYER_LOGIN")
+ev:RegisterEvent("BAG_UPDATE_DELAYED")
 ev:SetScript("OnEvent", function(_, event, a1)
     if event == "ADDON_LOADED" then
         if a1 ~= ADDON then return end
@@ -178,6 +308,19 @@ ev:SetScript("OnEvent", function(_, event, a1)
         db.sets = db.sets or {}
         if db.on == nil then db.on = true end
         NS.db = db
+    elseif event == "PLAYER_LOGIN" then
+        pcall(HookBagnon)
+        pcall(HookTooltip)
+        for i = 1, 13 do
+            local f = _G["ContainerFrame" .. i]
+            if f and f.HookScript then f:HookScript("OnShow", function() C_Timer.After(0, NS.RefreshMarks) end) end
+        end
+        if _G.ContainerFrameCombinedBags then
+            _G.ContainerFrameCombinedBags:HookScript("OnShow", function() C_Timer.After(0, NS.RefreshMarks) end)
+        end
+    elseif event == "BAG_UPDATE_DELAYED" then
+        pcall(HookBagnon)   -- in case Bagnon loaded after us
+        NS.RefreshMarks()
     elseif event == "PLAYER_ENTERING_WORLD" then
         lastKey = FormKey()
     elseif event == "UPDATE_SHAPESHIFT_FORM" then
@@ -194,7 +337,7 @@ end)
 ------------------------------------------------------------------------
 -- /tw
 ------------------------------------------------------------------------
-local HELP = "/tw save bear|cat|caster - save what you have on | wear bear|cat|caster | list | clear bear|cat|caster | on | off | chat"
+local HELP = "/tw save bear|cat|caster - save what you have on | wear bear|cat|caster | list | clear bear|cat|caster | on | off | mark | chat"
 SLASH_TWIZWARDROBE1 = "/tw"
 SLASH_TWIZWARDROBE2 = "/wardrobe"
 SLASH_TWIZWARDROBE3 = "/twizwardrobe"
@@ -210,10 +353,14 @@ SlashCmdList["TWIZWARDROBE"] = function(msg)
         NS.Wear(rest)
         if InCombatLockdown() then Print("in a fight: weapons now, the rest when it ends") end
     elseif cmd == "clear" then
-        db.sets[rest] = nil; Print(NAMES[rest] .. " set cleared")
+        db.sets[rest] = nil; Changed(); Print(NAMES[rest] .. " set cleared")
     elseif cmd == "on" or cmd == "off" then
         db.on = cmd == "on"; Print("switching sets with your form " .. cmd)
         if db.on then lastKey = nil; OnForm() end
+    elseif cmd == "mark" then
+        db.mark = db.mark == false
+        Changed()
+        Print("set items marked red in your bags " .. (db.mark and "on" or "off"))
     elseif cmd == "chat" then
         db.chat = not db.chat; Print("a chat line each time a set goes on " .. (db.chat and "on" or "off"))
     elseif cmd == "list" or cmd == "" then
