@@ -43,7 +43,10 @@ def load_env():
 
 load_env()
 log = logging.getLogger("twizbot")
-logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+from logging.handlers import RotatingFileHandler
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s", handlers=[
+    logging.StreamHandler(),
+    RotatingFileHandler(Path(__file__).with_name("twizbot.log"), maxBytes=1_000_000, backupCount=1)])
 
 TOKEN = os.environ["DISCORD_TOKEN"]
 MODEL = os.environ.get("CLAUDE_MODEL", "claude-haiku-5-5")
@@ -149,6 +152,24 @@ async def ask_claude(history):
     return "".join(b.text for b in resp.content if b.type == "text").strip() or "Hmm, I've got nothing on that."
 
 
+def failure_text(e):
+    """Short, useful reason when Claude can't answer."""
+    msg = str(getattr(e, "message", "") or e)
+    if isinstance(e, anthropic.AuthenticationError):
+        return "⚠️ My Claude API key isn't being accepted - Alan needs to check ANTHROPIC_API_KEY."
+    if "credit balance" in msg.lower():
+        return "⚠️ The Claude account is out of credit - Alan needs to add some at console.anthropic.com > Billing."
+    if isinstance(e, anthropic.NotFoundError):
+        return f"⚠️ The Claude model `{MODEL}` wasn't found - check CLAUDE_MODEL."
+    if isinstance(e, anthropic.PermissionDeniedError):
+        return "⚠️ The Claude API key doesn't have permission for this - check the key in the Anthropic console."
+    if isinstance(e, (anthropic.RateLimitError, anthropic.InternalServerError)):
+        return "Claude is busy right now - try again in a minute."
+    if isinstance(e, anthropic.APIConnectionError):
+        return "I can't reach Claude from here right now - try again in a minute."
+    return f"Sorry, something went wrong ({type(e).__name__}) - try again in a minute."
+
+
 def chunks(text, size=1900):
     while text:
         if len(text) <= size:
@@ -226,9 +247,9 @@ async def on_message(message):
     async with message.channel.typing():
         try:
             answer = await ask_claude(history)
-        except Exception:
+        except Exception as e:
             log.exception("claude failed")
-            answer = "Sorry, I couldn't think just now - try again in a minute."
+            answer = failure_text(e)
     first = True
     for part in chunks(answer):
         if first:
@@ -333,9 +354,9 @@ async def ask_cmd(interaction: discord.Interaction, question: str):
     await interaction.response.defer(thinking=True)
     try:
         answer = await ask_claude([{"role": "user", "content": question}])
-    except Exception:
+    except Exception as e:
         log.exception("claude failed")
-        answer = "Sorry, I couldn't think just now - try again in a minute."
+        answer = failure_text(e)
     parts = list(chunks(f"> {question[:300]}\n{answer}"))
     await interaction.followup.send(parts[0])
     for p in parts[1:]:
