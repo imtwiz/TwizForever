@@ -73,7 +73,7 @@ GUILD_ID=$GUILD
 CHANNEL_IDS=$CHANNELS
 CLAUDE_MODEL=claude-haiku-5-5
 PER_USER_PER_HOUR=20
-REFRESH_MINUTES=15
+REFRESH_MINUTES=5
 EOF
 umask 022
 echo "Saved .env (only you can read it)."

@@ -55,7 +55,7 @@ REPO_DIR = Path(os.environ.get("REPO_DIR") or (Path(__file__).resolve().parents[
 CHANNELS = {int(c) for c in os.environ.get("CHANNEL_IDS", "").replace(" ", "").split(",") if c}
 GUILD_ID = int(os.environ["GUILD_ID"]) if os.environ.get("GUILD_ID") else None
 PER_USER_PER_HOUR = int(os.environ.get("PER_USER_PER_HOUR", "20"))
-REFRESH_MIN = int(os.environ.get("REFRESH_MINUTES", "15"))
+REFRESH_MIN = int(os.environ.get("REFRESH_MINUTES", "5"))
 GITHUB = "https://github.com/imtwiz/TwizForever"
 GOLD = 0xF5A623
 
@@ -70,6 +70,11 @@ def sync_repo():
     else:
         REPO_DIR.parent.mkdir(parents=True, exist_ok=True)
         subprocess.run(["git", "clone", "-q", "--depth", "1", REPO, str(REPO_DIR)], check=True)
+
+
+def code_stamp():
+    here = Path(__file__).resolve().parent
+    return [p.read_bytes() for p in (here / "bot.py", here / "docs.py")]
 
 
 sync_repo()
@@ -119,7 +124,11 @@ class TwizBot(discord.Client):
         while True:
             await asyncio.sleep(REFRESH_MIN * 60)
             try:
+                before = code_stamp()
                 await asyncio.to_thread(sync_repo)
+                if code_stamp() != before:
+                    log.info("bot code updated on GitHub - restarting")
+                    os._exit(3)  # systemd / Docker start it again with the new code
                 await asyncio.to_thread(docs.load)
                 log.info("docs refreshed: %d addons", len(docs.addons))
             except Exception:
@@ -227,12 +236,22 @@ async def reply_chain(message, limit=6):
 async def on_message(message):
     if message.author.bot or not bot.user:
         return
-    mentioned = bot.user in message.mentions
+    me = message.guild.me if message.guild else None
+    role_hit = bool(me and any(r.is_bot_managed() and r in me.roles for r in message.role_mentions))
+    mentioned = bot.user in message.mentions or role_hit
     replying = (message.reference and isinstance(message.reference.resolved, discord.Message)
                 and message.reference.resolved.author.id == bot.user.id)
-    if not (mentioned or replying) or not in_scope(message.channel):
+    if not (mentioned or replying):
         return
-    question = message.clean_content.replace(f"@{bot.user.display_name}", "").strip()
+    if not in_scope(message.channel):
+        log.info("mention in #%s ignored (not in CHANNEL_IDS)", getattr(message.channel, "name", "?"))
+        return
+    log.info("question from %s in #%s", message.author, getattr(message.channel, "name", "?"))
+    question = message.clean_content
+    for name in {bot.user.display_name, bot.user.name, getattr(me, "display_name", "")}:
+        if name:
+            question = question.replace(f"@{name}", "")
+    question = question.strip()
     if not question:
         await message.reply("Hi! Ask me anything about the Twiz addons, or try `/twiz` to browse them.")
         return
