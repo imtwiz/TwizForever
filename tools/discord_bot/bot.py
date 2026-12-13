@@ -24,13 +24,31 @@ from discord import app_commands
 
 from docs import Docs
 
+def load_env():
+    """Read .env next to this file (also fixes 'KEY=value   # comment' lines)."""
+    f = Path(__file__).with_name(".env")
+    if f.exists():
+        for line in f.read_text().splitlines():
+            line = line.strip()
+            if line and not line.startswith("#") and "=" in line:
+                k, v = line.split("=", 1)
+                os.environ.setdefault(k.strip(), v)
+    for k, v in list(os.environ.items()):
+        if k in ("DISCORD_TOKEN", "ANTHROPIC_API_KEY", "GUILD_ID", "CHANNEL_IDS", "CLAUDE_MODEL",
+                 "PER_USER_PER_HOUR", "REFRESH_MINUTES", "REPO_DIR", "REPO_URL"):
+            os.environ[k] = v.split(" #")[0].split("\t#")[0].strip().strip('"').strip("'")
+            if not os.environ[k]:
+                del os.environ[k]
+
+
+load_env()
 log = logging.getLogger("twizbot")
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 
 TOKEN = os.environ["DISCORD_TOKEN"]
 MODEL = os.environ.get("CLAUDE_MODEL", "claude-haiku-5-5")
 REPO = os.environ.get("REPO_URL", "https://github.com/imtwiz/TwizForever.git")
-REPO_DIR = Path(os.environ.get("REPO_DIR", "/data/TwizForever"))
+REPO_DIR = Path(os.environ.get("REPO_DIR") or (Path(__file__).resolve().parents[2] if (Path(__file__).resolve().parents[2] / ".git").exists() else "/data/TwizForever"))
 CHANNELS = {int(c) for c in os.environ.get("CHANNEL_IDS", "").replace(" ", "").split(",") if c}
 GUILD_ID = int(os.environ["GUILD_ID"]) if os.environ.get("GUILD_ID") else None
 PER_USER_PER_HOUR = int(os.environ.get("PER_USER_PER_HOUR", "20"))
