@@ -162,6 +162,17 @@ NS.ADDONS = {
             { "Save Caster set (what I wear now)", "save caster" }, { "List sets", "list" } },
     },
     {
+        name = "TwizSwap", slash = "TWIZSWAP", cmd = "/ts", icon = "Interface\\Icons\\Spell_Arcane_PortalDalaran",
+        blurb = "Layer swaps: one click leaves your group, asks for a host on another layer, accepts the invite and leaves once you've moved. Hosts for others. No timers or limits; works in a fight and dead.",
+        db = function() return TwizSwapDB end,
+        settings = {
+            { "Host (invite players who ask)", function(d) return NotFalse(d.host) end, function(on) return on and "host on" or "host off" end },
+            { "Also ask in General", function(d) return T(d.general) end, function(on) return on and "general on" or "general off" end },
+            { "Also ask my guild", function(d) return T(d.guild) end, function(on) return on and "guild on" or "guild off" end },
+        },
+        actions = { { "Swap layer", "swap" }, { "Show / hide window", "show" }, { "Log", "log" } },
+    },
+    {
         name = "TwizOpen", slash = "AUTOOPEN", cmd = "/ao", icon = "Interface\\Icons\\INV_Box_02",
         blurb = "Opens chests, boxes, gifts, clams and other containers in your bags - never in combat, while looting, or at a vendor, bank, mailbox, trade or AH.",
         db = function() return AutoOpenDB end,

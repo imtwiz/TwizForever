@@ -1,0 +1,4 @@
+<Bindings>
+    <Binding name="TWIZSWAP_SWAP" header="TWIZSWAP" category="ADDONS">TwizSwap_Swap()</Binding>
+    <Binding name="TWIZSWAP_TOGGLE" category="ADDONS">TwizSwap_Toggle()</Binding>
+</Bindings>

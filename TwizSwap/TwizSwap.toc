@@ -1,0 +1,9 @@
+## Interface: 16001
+## Title: TwizSwap
+## Notes: Layer swaps for WoW Forever: one click asks for a host on another layer, accepts the invite, and leaves the group once you've moved. Hosts for others too. No timers or limits; works in a group, in a fight and dead. /ts
+## Author: Alan Sherbourne
+## Version: 1.0.0
+## SavedVariables: TwizSwapDB
+## IconTexture: Interface\Icons\Spell_Arcane_PortalDalaran
+
+TwizSwap.lua

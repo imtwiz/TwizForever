@@ -1,0 +1,23 @@
+TwizSwap - layer swaps for WoW: Forever
+
+Press Swap (window, key binding or /ts swap):
+  - in a group? it leaves it first, in the same click
+  - asks for an invite in the public "layer" channel (others' layer addons answer there too),
+    and in General and your guild if you turn those on
+  - accepts a host's invite for your ask (declines one the game marks as from your own layer)
+  - leaves the host's group once you've moved (6 s after joining - /ts leave)
+No cooldowns, timers or limits of its own: in a fight, dead, as often as you like.
+
+Host (on by default): you invite players who ask for a layer in the layer channel or by whisper.
+
+Key bindings: Options > Keybindings > AddOns > TwizSwap (restart the game the first time).
+
+/ts                 show or hide the window
+/ts swap            ask for a swap
+/ts host on|off     invite others who ask
+/ts leave 6|off     seconds after joining before leaving the host's group (0 = at once)
+/ts general on|off  also ask in General
+/ts guild on|off    also ask your guild
+/ts chat            chat lines on/off
+/ts log             what happened (asks, invites, joins)
+/ts status

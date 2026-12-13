@@ -1,0 +1,379 @@
+-- TwizSwap: layer swaps for WoW: Forever, written for the Twiz addons.
+--
+-- How a layer swap works in this game: you join a group led by someone on another layer and the
+-- game moves you to theirs. TwizSwap does that with one click (or key):
+--   1. You're in a group? It leaves it first, in the same click.
+--   2. It asks for an invite in the public "layer" channel ("inv layer pls") - the channel other
+--      layer addons' hosts listen to, so their hosts answer too - and, if you like, in General
+--      and your guild.
+--   3. A host's invite for your ask is accepted for you. An invite the game itself marks as
+--      coming from your own layer is declined (joining wouldn't move you) and the ask goes on.
+--   4. Once you've moved, it leaves the host's group (after a few seconds - /ts leave - because
+--      leaving the moment you join can drop you back on your old layer).
+-- No cooldowns, timers or swap limits of its own: it asks in a fight, while dead, as often as you
+-- click. Whatever the game itself refuses, it refuses.
+--
+-- Hosting: with Host on, TwizSwap invites players who ask for a layer in the layer channel or by
+-- whisper ("inv layer"), so others can swap through you.
+--
+-- The game wants a real click or key press behind a chat line, a channel join and leaving
+-- a group together with asking - so all of that happens inside the click, never on a timer.
+local ADDON, NS = ...
+local db
+
+local CHANNEL = "layer"
+local ASK_LINE = "inv layer pls"
+local ASK_WAIT = 90          -- how long an ask is kept waiting for an invite (only so a late invite isn't taken for an old ask)
+local DEFAULTS = { host = true, leaveAfter = 6, general = false, guild = false, shown = true, chat = true }
+
+local function Print(m) DEFAULT_CHAT_FRAME:AddMessage("|cff33ccffTwizSwap|r: " .. tostring(m)) end
+NS.Print = Print
+
+local function Log(...)
+    if not db then return end
+    db.log = db.log or {}
+    local parts = {}
+    for i = 1, select("#", ...) do parts[#parts + 1] = tostring((select(i, ...))) end
+    db.log[#db.log + 1] = date("%H:%M:%S") .. " " .. table.concat(parts, " ")
+    while #db.log > 150 do table.remove(db.log, 1) end
+end
+NS.Log = Log
+
+local function IsStr(v) return type(v) == "string" and not (issecretvalue and issecretvalue(v)) end
+local function Me() return UnitName("player") end
+local function SameName(a, b)
+    if not (IsStr(a) and IsStr(b)) then return false end
+    local function base(n) return (n:match("^([^%-]+)") or n):lower() end
+    return base(a) == base(b)
+end
+local function InInstance()
+    local inInst, kind = IsInInstance()
+    return inInst and kind ~= "none"
+end
+
+------------------------------------------------------------------------
+-- the state of your own ask
+------------------------------------------------------------------------
+local ask          -- { at, inviter, joinedAt, moved }
+local status, statusAt = "Ready.", 0
+local function SetStatus(s) status, statusAt = s, GetTime(); if NS.Refresh then NS.Refresh() end end
+NS.Status = function() return status end
+NS.Ask = function() return ask end
+
+local function LeaveGroup()
+    local f = (C_PartyInfo and C_PartyInfo.LeaveParty) or LeaveParty
+    if f then pcall(f) end
+end
+
+local function ChannelIndex()
+    local id = GetChannelName(CHANNEL)
+    return (type(id) == "number" and id > 0) and id or nil
+end
+
+-- 1. the click: leave a group, ask
+function NS.Swap(via)
+    if not db then return end
+    if InInstance() then SetStatus("No layers in an instance - swap in the open world."); return end
+    local now = GetTime()
+    if IsInGroup() then
+        LeaveGroup()
+        Log("left the group to ask")
+    end
+    ask = { at = now }
+    local id = ChannelIndex()
+    if not id then
+        pcall(JoinChannelByName, CHANNEL)
+        id = ChannelIndex()
+    end
+    local sent = {}
+    if id then
+        local ok = pcall(SendChatMessage, ASK_LINE, "CHANNEL", nil, id)
+        if ok then sent[#sent + 1] = "the layer channel" end
+    end
+    if db.general then
+        local ok = pcall(SendChatMessage, ASK_LINE, "CHANNEL", nil, 1)
+        if ok then sent[#sent + 1] = "General" end
+    end
+    if db.guild and IsInGuild() then
+        local ok = pcall(SendChatMessage, ASK_LINE, "GUILD")
+        if ok then sent[#sent + 1] = "your guild" end
+    end
+    Log("ask", via or "?", #sent > 0 and table.concat(sent, ", ") or "nowhere yet")
+    if #sent == 0 then
+        SetStatus("Joining the layer channel - press Swap again.")
+        ask = nil
+        return
+    end
+    SetStatus("Asking for a swap (" .. table.concat(sent, ", ") .. ")...")
+end
+
+function TwizSwap_Swap() NS.Swap("key") end
+
+-- 4. leaving the host's group once you've moved
+local function LeaveAfterSwap(why)
+    if not ask or not ask.joinedAt then return end
+    if IsInGroup() then LeaveGroup() end
+    Log("left the host's group", why)
+    SetStatus(ask.moved and "Swapped to a new layer. Left the group." or "Left the host's group (" .. why .. ").")
+    if db.chat then Print(ask.moved and "swapped to a new layer." or "left the host's group.") end
+    ask = nil
+end
+NS.LeaveAfterSwap = LeaveAfterSwap
+
+local function ScheduleLeave(delay)
+    if not ask or db.leaveAfter == false then return end
+    local token = ask
+    if delay <= 0 then return LeaveAfterSwap("joined") end
+    C_Timer.After(delay, function() if ask == token then LeaveAfterSwap("after " .. delay .. " s") end end)
+end
+
+------------------------------------------------------------------------
+-- hosting: invite players who ask
+------------------------------------------------------------------------
+local QUESTION = { what = true, which = true, how = true, who = true, why = true }
+local TRADE = { wts = true, wtb = true, lfm = true, lfg = true, selling = true, buying = true, recruiting = true }
+-- a line asking for a layer invite (our own rule: a layer word or an invite word, not a question or trade)
+function NS.IsAsk(text, where)
+    if not IsStr(text) then return false end
+    local lower = text:lower()
+    local w = {}
+    for word in lower:gmatch("%a+") do w[word] = true end
+    for word in pairs(w) do if QUESTION[word] or TRADE[word] then return false end end
+    local layer = w.layer or w.layers
+    local wants = w.inv or w.invite or w.swap or w.hop or w.pls or w.please or w.need
+    if where == "general" then return layer and wants and #lower <= 60 end
+    return layer or w.inv or w.invite
+end
+
+local lastInvite = {}   -- [name] = the ask line's time - one invite per ask, not per echo
+local function CanHost()
+    if not db or not db.host then return false end
+    if ask then return false end                          -- you're asking yourself
+    if InInstance() then return false end
+    if IsInGroup() then
+        if not UnitIsGroupLeader("player") then return false end
+        if (GetNumGroupMembers() or 0) >= 5 then return false end
+        if IsInRaid() then return false end
+    end
+    return true
+end
+NS.CanHost = CanHost
+
+function NS.Invite(name, where)
+    if not CanHost() or SameName(name, Me()) then return false end
+    local now = GetTime()
+    if lastInvite[name] and now - lastInvite[name] < 2 then return false end   -- the same line heard twice
+    lastInvite[name] = now
+    local f = (C_PartyInfo and C_PartyInfo.InviteUnit) or InviteUnit
+    if not f then return false end
+    local ok = pcall(f, name)
+    Log("invited", name, where, ok and "" or "(refused)")
+    if ok and db.chat then Print("invited " .. name .. " for a layer swap (" .. where .. ")") end
+    return ok
+end
+
+------------------------------------------------------------------------
+-- events
+------------------------------------------------------------------------
+local ev = CreateFrame("Frame")
+for _, e in ipairs({ "ADDON_LOADED", "PLAYER_LOGIN", "CHAT_MSG_CHANNEL", "CHAT_MSG_WHISPER", "PARTY_INVITE_REQUEST",
+    "GROUP_JOINED", "GROUP_ROSTER_UPDATE", "GROUP_LEFT", "SHARD_TRANSFER_IMMINENT", "SHARD_TRANSFER" }) do
+    pcall(ev.RegisterEvent, ev, e)
+end
+
+local function HidePopup()
+    if StaticPopup_Hide then pcall(StaticPopup_Hide, "PARTY_INVITE") end
+end
+
+ev:SetScript("OnEvent", function(_, event, a1, a2, a3, a4, a5, a6, a7, a8, a9)
+    if event == "ADDON_LOADED" then
+        if a1 ~= ADDON then return end
+        TwizSwapDB = TwizSwapDB or {}
+        db = TwizSwapDB
+        for k, v in pairs(DEFAULTS) do if db[k] == nil then db[k] = v end end
+        NS.db = db
+        return
+    end
+    if not db then return end
+    if event == "PLAYER_LOGIN" then
+        if NS.BuildUI then NS.BuildUI() end
+        return
+    end
+    local now = GetTime()
+    if ask and not ask.joinedAt and now - ask.at > ASK_WAIT then
+        ask = nil
+        SetStatus("No host answered - press Swap to ask again.")
+    end
+
+    if event == "CHAT_MSG_CHANNEL" then
+        -- a1 text, a2 sender, a9 channel base name
+        local base = IsStr(a9) and a9:lower() or nil
+        if base == CHANNEL and NS.IsAsk(a1, "layer") then NS.Invite(a2, "layer channel") end
+    elseif event == "CHAT_MSG_WHISPER" then
+        if NS.IsAsk(a1, "whisper") then NS.Invite(a2, "whisper") end
+
+    elseif event == "PARTY_INVITE_REQUEST" then
+        -- 3. a host's invite for our ask: accepted; one the game marks as from our own layer: declined
+        if not ask or ask.joinedAt then return end
+        local name = IsStr(a1) and a1 or "?"
+        local sameLayer = (a6 == false) and not (issecretvalue and issecretvalue(a6))
+        if sameLayer then
+            pcall(DeclineGroup); HidePopup(); C_Timer.After(0, HidePopup)
+            Log("declined", name, "same layer")
+            SetStatus(name .. " is on your layer - declined, still asking.")
+            return
+        end
+        local ok = pcall(AcceptGroup)
+        HidePopup(); C_Timer.After(0, HidePopup)
+        ask.inviter = name
+        Log("accepted", name, ok and "" or "(refused)")
+        SetStatus("Joining " .. name .. "'s group...")
+
+    elseif event == "GROUP_JOINED" or event == "GROUP_ROSTER_UPDATE" then
+        if ask and ask.inviter and not ask.joinedAt and IsInGroup() then
+            ask.joinedAt = now
+            Log("joined", ask.inviter)
+            SetStatus("In " .. ask.inviter .. "'s group - moving you to their layer...")
+            if type(db.leaveAfter) == "number" then ScheduleLeave(db.leaveAfter) end
+        end
+
+    elseif event == "SHARD_TRANSFER_IMMINENT" or event == "SHARD_TRANSFER" then
+        if ask and ask.joinedAt then
+            ask.moved = true
+            Log("moved", event)
+            SetStatus("Moving to " .. (ask.inviter or "the host") .. "'s layer...")
+        end
+
+    elseif event == "GROUP_LEFT" then
+        if ask and ask.joinedAt then
+            Log("group gone")
+            SetStatus("Swapped - the group is gone.")
+            ask = nil
+        end
+    end
+    if NS.Refresh then NS.Refresh() end
+end)
+
+------------------------------------------------------------------------
+-- the window
+------------------------------------------------------------------------
+local frame
+function NS.BuildUI()
+    if frame then return end
+    frame = CreateFrame("Frame", "TwizSwapFrame", UIParent, BackdropTemplateMixin and "BackdropTemplate" or nil)
+    frame:SetSize(220, 84)
+    frame:SetFrameStrata("MEDIUM")
+    if frame.SetBackdrop then
+        frame:SetBackdrop({ bgFile = "Interface\\Tooltips\\UI-Tooltip-Background", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+            tile = true, tileSize = 16, edgeSize = 12, insets = { left = 3, right = 3, top = 3, bottom = 3 } })
+        frame:SetBackdropColor(0.05, 0.07, 0.12, 0.85)
+        frame:SetBackdropBorderColor(0.2, 0.6, 0.9, 0.9)
+    end
+    local p = db.pos
+    if p then frame:SetPoint(p[1], UIParent, p[2], p[3], p[4]) else frame:SetPoint("TOP", UIParent, "TOP", 0, -120) end
+    frame:SetMovable(true); frame:EnableMouse(true); frame:SetClampedToScreen(true)
+    frame:RegisterForDrag("LeftButton")
+    frame:SetScript("OnDragStart", function(self) self:StartMoving() end)
+    frame:SetScript("OnDragStop", function(self)
+        self:StopMovingOrSizing()
+        local a, _, b, x, y = self:GetPoint()
+        db.pos = { a, b, x, y }
+    end)
+
+    local title = frame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    title:SetPoint("TOPLEFT", 10, -8)
+    title:SetText("TwizSwap")
+    local close = CreateFrame("Button", nil, frame, "UIPanelCloseButton")
+    close:SetPoint("TOPRIGHT", 2, 2)
+    close:SetScale(0.8)
+    close:SetScript("OnClick", function() db.shown = false; frame:Hide() end)
+
+    frame.status = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    frame.status:SetPoint("TOPLEFT", 10, -26)
+    frame.status:SetPoint("TOPRIGHT", -10, -26)
+    frame.status:SetJustifyH("LEFT")
+    frame.status:SetWordWrap(true)
+
+    frame.swap = CreateFrame("Button", "TwizSwapButton", frame, "UIPanelButtonTemplate")
+    frame.swap:SetSize(120, 22)
+    frame.swap:SetPoint("BOTTOMLEFT", 8, 8)
+    frame.swap:SetScript("OnClick", function() NS.Swap("button") end)
+
+    frame.host = CreateFrame("CheckButton", nil, frame, "UICheckButtonTemplate")
+    frame.host:SetSize(22, 22)
+    frame.host:SetPoint("BOTTOMRIGHT", -52, 8)
+    frame.host:SetScript("OnClick", function(self) db.host = self:GetChecked() and true or false; NS.Refresh() end)
+    local hl = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    hl:SetPoint("LEFT", frame.host, "RIGHT", 0, 0)
+    hl:SetText("Host")
+
+    local t = 0
+    frame:SetScript("OnUpdate", function(_, el)
+        t = t + el
+        if t < 0.5 then return end
+        t = 0
+        NS.Refresh()
+    end)
+    frame:SetShown(db.shown ~= false)
+    NS.Refresh()
+end
+
+function NS.Refresh()
+    if not frame then return end
+    frame.status:SetText(status)
+    local label = (IsInGroup() and not (ask and ask.joinedAt)) and "Leave group & swap" or "Swap layer"
+    if ask and ask.joinedAt and IsInGroup() then label = "Leave group now" end
+    frame.swap:SetText(label)
+    frame.swap:SetScript("OnClick", function()
+        if ask and ask.joinedAt and IsInGroup() then LeaveAfterSwap("by hand") else NS.Swap("button") end
+    end)
+    frame.host:SetChecked(db.host and true or false)
+end
+
+function TwizSwap_Toggle()
+    if not frame then NS.BuildUI() end
+    db.shown = not frame:IsShown()
+    frame:SetShown(db.shown)
+end
+
+------------------------------------------------------------------------
+-- /ts
+------------------------------------------------------------------------
+_G["BINDING_HEADER_TWIZSWAP"] = "TwizSwap"
+_G["BINDING_NAME_TWIZSWAP_SWAP"] = "Swap layer (leaves a group first)"
+_G["BINDING_NAME_TWIZSWAP_TOGGLE"] = "Show or hide the TwizSwap window"
+
+local function onoff(v) return v and "on" or "off" end
+local HELP = "/ts swap | show | host on|off | leave <seconds>|off | general on|off | guild on|off | chat | log | status"
+SLASH_TWIZSWAP1 = "/ts"
+SLASH_TWIZSWAP2 = "/twizswap"
+SlashCmdList["TWIZSWAP"] = function(msg)
+    local cmd, rest = (msg or ""):lower():match("^%s*(%S*)%s*(.-)%s*$")
+    if cmd == "swap" then NS.Swap("slash")
+    elseif cmd == "" or cmd == "show" or cmd == "hide" then TwizSwap_Toggle()
+    elseif cmd == "host" then
+        db.host = rest == "" and not db.host or rest == "on"
+        Print("hosting " .. onoff(db.host) .. (db.host and " - you invite players who ask for a layer" or "")); NS.Refresh()
+    elseif cmd == "leave" then
+        if rest == "off" then db.leaveAfter = false
+        elseif tonumber(rest) then db.leaveAfter = math.max(0, tonumber(rest)) end
+        Print(db.leaveAfter == false and "you stay in the host's group after a swap (leave it yourself)"
+            or ("you leave the host's group " .. db.leaveAfter .. " s after joining"))
+    elseif cmd == "general" or cmd == "guild" then
+        db[cmd] = rest == "" and not db[cmd] or rest == "on"
+        Print("also ask in " .. (cmd == "general" and "General" or "your guild") .. ": " .. onoff(db[cmd]))
+    elseif cmd == "chat" then
+        db.chat = not db.chat; Print("chat lines " .. onoff(db.chat))
+    elseif cmd == "log" then
+        local l = db.log or {}
+        Print(#l == 0 and "the log is empty" or ("last " .. math.min(20, #l) .. " lines:"))
+        for i = math.max(1, #l - 19), #l do DEFAULT_CHAT_FRAME:AddMessage("  " .. l[i]) end
+    elseif cmd == "status" then
+        Print(status)
+        Print(("host %s, leave after %s, General %s, guild %s"):format(onoff(db.host),
+            db.leaveAfter == false and "off" or (db.leaveAfter .. " s"), onoff(db.general), onoff(db.guild)))
+    else
+        Print(HELP)
+    end
+end
+TwizSwap = NS
