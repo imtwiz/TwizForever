@@ -69,3 +69,9 @@ inGroup = false; SIM.Advance(100); SIM.Fire("CHAT_MSG_CHANNEL", "x", "y")
 sent = {}; bar:GetScript("OnClick")(bar, "LeftButton")
 assert(#sent >= 1, "left-click: swap")
 L("bar: " .. ns.Short())
+
+-- 1.1.2: an unanswered ask ends by itself after 90 s, no event needed
+ns.Swap("button"); assert(ns.Ask())
+SIM.Advance(95)
+assert(not ns.Ask() and ns.Short() ~= "Asking...", "ask expired on its own")
+L("after 95 s: " .. ns.Status())

@@ -342,7 +342,19 @@ function NS.BuildUI()
     NS.Refresh()
 end
 
+-- 1.1.2: an ask nobody answered ends after ASK_WAIT even with nothing else happening (it used to wait for the
+-- next game event, so the bar could sit on "Asking..." for good)
+local function Expire()
+    if ask and not ask.joinedAt and GetTime() - ask.at > ASK_WAIT then
+        ask = nil
+        Log("no host answered")
+        status, statusAt = "No host answered - click to ask again.", GetTime()
+    end
+end
+NS.Expire = Expire
+
 function NS.Refresh()
+    Expire()
     if not frame then return end
     local label, r, g, b = Short()
     frame.text:SetText(label)
