@@ -1,0 +1,44 @@
+name: Discord release notes
+
+# Once a day: post what changed in the Twiz addons to Discord.
+# Needs the repo secret DISCORD_WEBHOOK_URL (Settings > Secrets and variables > Actions).
+on:
+  schedule:
+    - cron: "37 23 * * *"   # UTC = 6:37 pm Eastern (7:37 pm in summer)
+  workflow_dispatch:
+    inputs:
+      since:
+        description: "Post everything since this commit, tag or date (blank = since last post)"
+        required: false
+        default: ""
+
+permissions:
+  contents: write   # to move the discord-notes-last tag
+
+concurrency:
+  group: discord-notes
+  cancel-in-progress: false
+
+jobs:
+  post:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Post release notes
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          SINCE: ${{ github.event.inputs.since }}
+        run: |
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          if [ -n "$SINCE" ]; then
+            python3 tools/discord_notes.py --since "$SINCE"
+          else
+            python3 tools/discord_notes.py
+          fi

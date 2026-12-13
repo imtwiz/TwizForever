@@ -65,3 +65,12 @@ Each addon folder has its own `README.txt` with details.
 ## Testing
 
 `tools/wowsim` runs the addons in a simulated WoW client (LuaJIT, Lua 5.1) so bugs show up before you log in: `python3 tools/wowsim/run.py --all`. See its README.
+
+## Discord release notes
+
+Once a day (6:37 pm Eastern) a GitHub Action posts the day's addon updates to Discord: one card per addon that got a new version, old → new version, with notes from the commit messages. Brand-new addons get a green card with their description. No new versions = no post.
+
+- Setup: in Discord, Channel settings > Integrations > Webhooks > New Webhook > Copy Webhook URL. On GitHub, Settings > Secrets and variables > Actions > New repository secret named `DISCORD_WEBHOOK_URL` with that URL.
+- Post now / repost: Actions tab > Discord release notes > Run workflow (optionally a commit, tag or date in "since").
+- Preview locally: `python3 tools/discord_notes.py --dry-run --since "2 days ago"`
+- Write commit messages as `TwizName 1.2.3: what changed` - that text becomes the note.
