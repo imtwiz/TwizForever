@@ -8,7 +8,7 @@
 --      and your guild.
 --   3. A host's invite for your ask is accepted for you. An invite the game itself marks as
 --      coming from your own layer is declined (joining wouldn't move you) and the ask goes on.
---   4. Once you've moved, it leaves the host's group (after a few seconds - /ts leave - because
+--   4. Once you've moved, it leaves the host's group (3 seconds after joining - /ts leave - because
 --      leaving the moment you join can drop you back on your old layer).
 -- No cooldowns, timers or swap limits of its own: it asks in a fight, while dead, as often as you
 -- click. Whatever the game itself refuses, it refuses.
@@ -24,7 +24,7 @@ local db
 local CHANNEL = "layer"
 local ASK_LINE = "inv layer pls"
 local ASK_WAIT = 90          -- how long an ask is kept waiting for an invite (only so a late invite isn't taken for an old ask)
-local DEFAULTS = { host = true, leaveAfter = 6, general = false, guild = false, shown = true, chat = true }
+local DEFAULTS = { host = true, leaveAfter = 3, general = false, guild = false, shown = true, chat = true }
 
 local function Print(m) DEFAULT_CHAT_FRAME:AddMessage("|cff33ccffTwizSwap|r: " .. tostring(m)) end
 NS.Print = Print
@@ -190,6 +190,8 @@ ev:SetScript("OnEvent", function(_, event, a1, a2, a3, a4, a5, a6, a7, a8, a9)
         if a1 ~= ADDON then return end
         TwizSwapDB = TwizSwapDB or {}
         db = TwizSwapDB
+        -- 1.1.1: 3 s (was 6) - an old default of 6 moves along; a time you set yourself stays
+        if db.leaveAfter == 6 and not db.leaveSet then db.leaveAfter = 3 end
         for k, v in pairs(DEFAULTS) do if db[k] == nil then db[k] = v end end
         NS.db = db
         return
@@ -376,6 +378,7 @@ SlashCmdList["TWIZSWAP"] = function(msg)
     elseif cmd == "leave" then
         if rest == "off" then db.leaveAfter = false
         elseif tonumber(rest) then db.leaveAfter = math.max(0, tonumber(rest)) end
+        db.leaveSet = true
         Print(db.leaveAfter == false and "you stay in the host's group after a swap (leave it yourself)"
             or ("you leave the host's group " .. db.leaveAfter .. " s after joining"))
     elseif cmd == "general" or cmd == "guild" then
