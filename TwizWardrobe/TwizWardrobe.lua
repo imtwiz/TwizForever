@@ -2,6 +2,10 @@
 -- /tw save bear; the same for Cat Form (/tw save cat) and, if you want, caster form
 -- (/tw save caster). From then on, shifting into a form puts its set on.
 --
+-- 1.2.0: two more sets. Heal (/tw save heal) goes on in Tree of Life, and in caster form when heal mode is
+-- on (/tw heal) or you have no Caster set. Travel (/tw save travel) goes on in Travel Form, Aquatic Form and
+-- flight forms.
+--
 -- 1.1.0: every item in a set is marked red in your bags (Bagnon or the game's own bags) and its
 -- tooltip says which set it's in, so you don't sell it. /tw mark turns that off.
 --
@@ -17,7 +21,11 @@ local WEAPON = { [16] = true, [17] = true, [18] = true }
 local SLOTNAME = { [1] = "head", [2] = "neck", [3] = "shoulders", [5] = "chest", [6] = "waist", [7] = "legs",
     [8] = "feet", [9] = "wrists", [10] = "hands", [11] = "ring 1", [12] = "ring 2", [13] = "trinket 1",
     [14] = "trinket 2", [15] = "back", [16] = "main hand", [17] = "off hand", [18] = "ranged" }
-local NAMES = { bear = "Bear", cat = "Cat", caster = "Caster" }
+local NAMES = { bear = "Bear", cat = "Cat", caster = "Caster", heal = "Heal", travel = "Travel" }
+local KEYS = { "bear", "cat", "caster", "heal", "travel" }
+local WHERE = { bear = "Bear Form", cat = "Cat Form", caster = "caster form",
+    heal = "Tree of Life, or caster form with heal mode on (/tw heal)", travel = "Travel, Aquatic or flight form" }
+NS.KEYS = KEYS
 NS.SLOTS = SLOTS
 
 local function Print(m) DEFAULT_CHAT_FRAME:AddMessage("|cffa335eeTwizWardrobe|r: " .. tostring(m)) end
@@ -43,11 +51,15 @@ NS.Core = Core
 -- which form you're in
 ------------------------------------------------------------------------
 local CAT_IDS, BEAR_IDS = { [1] = true }, { [5] = true, [8] = true }
-local function FormKey()
+local TRAVEL_IDS, TREE_IDS = { [3] = true, [4] = true, [27] = true, [29] = true }, { [2] = true }
+-- the form you're in: cat, bear, travel, tree, caster (nil for the rest, e.g. moonkin)
+local function Form()
     local id = GetShapeshiftFormID and GetShapeshiftFormID()
     if id then
         if CAT_IDS[id] then return "cat" end
         if BEAR_IDS[id] then return "bear" end
+        if TRAVEL_IDS[id] then return "travel" end
+        if TREE_IDS[id] then return "tree" end
     end
     -- fallback: the active form's spell name
     local i = GetShapeshiftForm and GetShapeshiftForm() or 0
@@ -57,10 +69,20 @@ local function FormKey()
         if name then
             if name:find("Cat") then return "cat" end
             if name:find("Bear") then return "bear" end
+            if name:find("Travel") or name:find("Aquatic") or name:find("Flight") then return "travel" end
+            if name:find("Tree") then return "tree" end
         end
-        return nil   -- travel, aquatic, moonkin...: leave your gear alone
+        return nil   -- moonkin and the rest: leave your gear alone
     end
     return "caster"
+end
+NS.Form = Form
+-- the set that belongs to the form you're in
+local function FormKey()
+    local f = Form()
+    if f == "tree" then return "heal" end
+    if f == "caster" and db and db.sets.heal and (db.healMode or not db.sets.caster) then return "heal" end
+    return f
 end
 NS.FormKey = FormKey
 
@@ -152,8 +174,10 @@ function NS.Save(key)
     db.sets[key] = set
     missingTold = {}
     NS.Changed()
-    Print(("%s set saved: %d items. It goes on whenever you shift into %s."):format(NAMES[key], n,
-        key == "caster" and "caster form" or (NAMES[key] .. " Form")))
+    Print(("%s set saved: %d items. It goes on in %s."):format(NAMES[key], n, WHERE[key]))
+    if key == "heal" and db.sets.caster and not db.healMode then
+        Print("you also have a Caster set: /tw heal switches caster form to the Heal set")
+    end
 end
 
 local lastKey
@@ -175,7 +199,7 @@ local setItems
 function NS.SetItems()
     if setItems then return setItems end
     setItems = {}
-    for _, k in ipairs({ "bear", "cat", "caster" }) do
+    for _, k in ipairs(KEYS) do
         for _, link in pairs(db and db.sets[k] or {}) do
             local id = ItemID(link)
             if id then
@@ -337,14 +361,14 @@ end)
 ------------------------------------------------------------------------
 -- /tw
 ------------------------------------------------------------------------
-local HELP = "/tw save bear|cat|caster - save what you have on | wear bear|cat|caster | list | clear bear|cat|caster | on | off | mark | chat"
+local HELP = "/tw save bear|cat|caster|heal|travel - save what you have on | wear <set> | list | clear <set> | heal (caster form wears Heal) | on | off | mark | chat"
 SLASH_TWIZWARDROBE1 = "/tw"
 SLASH_TWIZWARDROBE2 = "/wardrobe"
 SLASH_TWIZWARDROBE3 = "/twizwardrobe"
 SlashCmdList["TWIZWARDROBE"] = function(msg)
     local cmd, rest = (msg or ""):lower():match("^%s*(%S*)%s*(.-)%s*$")
     if (cmd == "save" or cmd == "wear" or cmd == "clear") and not NAMES[rest] then
-        Print("which set? bear, cat or caster - e.g. /tw " .. cmd .. " bear"); return
+        Print("which set? bear, cat, caster, heal or travel - e.g. /tw " .. cmd .. " bear"); return
     end
     if cmd == "save" then
         NS.Save(rest)
@@ -357,6 +381,11 @@ SlashCmdList["TWIZWARDROBE"] = function(msg)
     elseif cmd == "on" or cmd == "off" then
         db.on = cmd == "on"; Print("switching sets with your form " .. cmd)
         if db.on then lastKey = nil; OnForm() end
+    elseif cmd == "heal" then
+        db.healMode = not db.healMode
+        Print("heal mode " .. (db.healMode and "on: caster form wears your Heal set" or "off: caster form wears your Caster set"))
+        if not db.sets.heal then Print("no Heal set saved yet - /tw save heal") end
+        if db.on ~= false then lastKey = nil; OnForm() end
     elseif cmd == "mark" then
         db.mark = db.mark == false
         Changed()
@@ -364,7 +393,7 @@ SlashCmdList["TWIZWARDROBE"] = function(msg)
     elseif cmd == "chat" then
         db.chat = not db.chat; Print("a chat line each time a set goes on " .. (db.chat and "on" or "off"))
     elseif cmd == "list" or cmd == "" then
-        for _, k in ipairs({ "bear", "cat", "caster" }) do
+        for _, k in ipairs(KEYS) do
             local set = db.sets[k]
             if set then
                 local n = 0
@@ -379,7 +408,7 @@ SlashCmdList["TWIZWARDROBE"] = function(msg)
                 Print(NAMES[k] .. ": not saved")
             end
         end
-        Print("switching with your form is " .. (db.on ~= false and "on" or "off") .. ". " .. HELP)
+        Print("switching with your form is " .. (db.on ~= false and "on" or "off") .. ", heal mode " .. (db.healMode and "on" or "off") .. ". " .. HELP)
     else
         Print(HELP)
     end

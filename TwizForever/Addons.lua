@@ -151,15 +151,17 @@ NS.ADDONS = {
     },
     {
         name = "TwizWardrobe", slash = "TWIZWARDROBE", cmd = "/tw", icon = "Interface\\Icons\\INV_Chest_Cloth_17",
-        blurb = "A gear set for each druid form: shift into Bear or Cat Form (or back to caster) and its set goes on. Save what you're wearing with /tw save bear, cat or caster.",
+        blurb = "A gear set for each druid form: shift into Bear, Cat, Travel or Tree (or back to caster) and its set goes on. Save what you're wearing with /tw save bear, cat, caster, heal or travel. /tw heal makes caster form wear the Heal set.",
         db = function() return TwizWardrobeCharDB end,
         settings = {
             { "Switch sets with my form", function(d) return NotFalse(d.on) end, function(on) return on and "on" or "off" end },
             { "Chat line when a set goes on", function(d) return T(d.chat) end, flip("chat") },
             { "Mark set items red in my bags", function(d) return NotFalse(d.mark) end, flip("mark") },
+            { "Heal mode: caster form wears Heal set", function(d) return T(d.healMode) end, flip("heal") },
         },
         actions = { { "Save Bear set (what I wear now)", "save bear" }, { "Save Cat set (what I wear now)", "save cat" },
-            { "Save Caster set (what I wear now)", "save caster" }, { "List sets", "list" } },
+            { "Save Caster set (what I wear now)", "save caster" }, { "Save Heal set (what I wear now)", "save heal" },
+            { "Save Travel set (what I wear now)", "save travel" }, { "List sets", "list" } },
     },
     {
         name = "TwizSwap", slash = "TWIZSWAP", cmd = "/ts", icon = "Interface\\Icons\\Spell_Arcane_PortalDalaran",
