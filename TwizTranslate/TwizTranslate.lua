@@ -171,6 +171,8 @@ local function afterParse(editBox, send)
         return
     end
     local out = prepare(nil, text, ct)
+    -- 1.4.1: a line the game sends goes out in one piece of at most 255 characters (links kept whole)
+    if out and #out > 255 and NS.splitChat then out = NS.splitChat(out, 255)[1] end
     if out and out ~= text then editBox:SetText(out) end
 end
 
@@ -519,18 +521,12 @@ f:SetScript("OnEvent", function(self, event, name)
     end
     if not NS.LANGS[DB.lang] then DB.lang = "es" end
     loadCustom()
-    origSend = SendChatMessage
-    if origSend then SendChatMessage = hookedSend end
-    if C_ChatInfo and C_ChatInfo.SendChatMessage then
-        origCSend = C_ChatInfo.SendChatMessage
-        C_ChatInfo.SendChatMessage = hookedCSend
-    end
-    if BNSendWhisper then origBN = BNSendWhisper; BNSendWhisper = hookedBN end
-    if C_BattleNet and C_BattleNet.SendWhisper then
-        local o = C_BattleNet.SendWhisper
-        C_BattleNet.SendWhisper = function(id, msg, ...) hits.bn = hits.bn + 1; return o(id, prepare(nil, msg, "BN_WHISPER"), ...) end
-    end
-    if C_Club and C_Club.SendMessage then origClub = C_Club.SendMessage; C_Club.SendMessage = hookedClub end
+    -- 1.4.1: the game's own send functions are no longer replaced. Replacing SendChatMessage,
+    -- C_ChatInfo.SendChatMessage and C_BattleNet.SendWhisper made every chat line an addon's, and this
+    -- client then blocked lines to channels ("TwizTranslate was blocked from calling UNKNOWN()") and broke
+    -- Battle.net whispers (a secret account ID handed through our wrapper). Translation happens in the chat
+    -- box itself (the ParseText hook below), just before the game sends the line its own way - that
+    -- covers say, party, guild, whispers, channels and Battle.net alike.
     if hooksecurefunc then
         if ChatEdit_ParseText then hooksecurefunc("ChatEdit_ParseText", afterParse); NS.hookedParse = "ChatEdit_ParseText" end
         if ChatFrameUtil and ChatFrameUtil.ParseText then hooksecurefunc(ChatFrameUtil, "ParseText", afterParse); NS.hookedParse = (NS.hookedParse or "") .. " ChatFrameUtil.ParseText" end

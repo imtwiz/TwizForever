@@ -5,8 +5,8 @@
 -- 1.1.0: every item in a set is marked red in your bags (Bagnon or the game's own bags) and its
 -- tooltip says which set it's in, so you don't sell it. /tw mark turns that off.
 --
--- The game doesn't let anyone change armor in a fight: there, weapons (main hand, off hand,
--- ranged/relic) change at once and the rest goes on the moment the fight ends. Items are found in
+-- The game doesn't let an addon change gear in a fight (weapons included, on this client): the set
+-- goes on the moment the fight ends. Items are found in
 -- your bags by their exact link first (so the right enchant wins), then by item ID. One slot is
 -- changed at a time, a moment apart, so a bag slot freed by one swap is used by the next.
 local ADDON, NS = ...
@@ -98,7 +98,7 @@ local function Step()
         and (Core(GetInventoryItemLink("player", invSlot)) == Core(link) or not Core(link)) then
         return C_Timer.After(0, Step)
     end
-    if InCombatLockdown() and not WEAPON[invSlot] then
+    if InCombatLockdown() then
         pendingKey = job.key   -- the rest waits for the end of the fight
         queue = {}
         busy = false
@@ -129,12 +129,12 @@ function NS.Wear(key, quiet)
         local link = set[invSlot]
         if link then queue[#queue + 1] = { slot = invSlot, link = link, key = key } end
     end
-    -- in a fight: weapons now, armor after
+    -- 1.1.1: in a fight nothing changes, weapons included (the game blocked the weapon swap: "TwizWardrobe was
+    -- blocked from calling PickupInventoryItem()" in your error log) - the whole set goes on the moment it ends
     if InCombatLockdown() then
-        local w, rest = {}, false
-        for _, j in ipairs(queue) do if WEAPON[j.slot] then w[#w + 1] = j else rest = true end end
-        queue = w
-        if rest then pendingKey = key end
+        queue = {}
+        pendingKey = key
+        return
     else
         pendingKey = nil
     end
@@ -351,7 +351,7 @@ SlashCmdList["TWIZWARDROBE"] = function(msg)
     elseif cmd == "wear" then
         if not db.sets[rest] then Print("no " .. NAMES[rest] .. " set saved yet - /tw save " .. rest); return end
         NS.Wear(rest)
-        if InCombatLockdown() then Print("in a fight: weapons now, the rest when it ends") end
+        if InCombatLockdown() then Print("in a fight: the set goes on the moment it ends") end
     elseif cmd == "clear" then
         db.sets[rest] = nil; Changed(); Print(NAMES[rest] .. " set cleared")
     elseif cmd == "on" or cmd == "off" then

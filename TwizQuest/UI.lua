@@ -382,8 +382,12 @@ local function Build()
     frame:SetPoint("RIGHT", UIParent, "RIGHT", -60, 60)
     frame:SetMovable(true); frame:EnableMouse(true); frame:SetClampedToScreen(true)
     frame:RegisterForDrag("LeftButton")
-    frame:SetScript("OnDragStart", frame.StartMoving)
+    -- 1.27.2: not in a fight (the window holds a secure button; the game blocks moving it then)
+    frame:SetScript("OnDragStart", function(self) if not InCombatLockdown() then self.twizMoving = true; self:StartMoving() end end)
     frame:SetScript("OnDragStop", function(self)
+        if not self.twizMoving then return end
+        self.twizMoving = nil
+        if InCombatLockdown() then return end
         self:StopMovingOrSizing()
         local p, _, rp, x, y = self:GetPoint()
         NS.db.pos = { p, rp, x, y }

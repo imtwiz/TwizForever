@@ -943,7 +943,9 @@ auto:SetScript("OnEvent", function(_, event, a1)
     if event == "ADDON_ACTION_BLOCKED" or event == "ADDON_ACTION_FORBIDDEN" then
         if a1 == ADDON and learnBusy and not blockedAuto then
             blockedAuto = true; learnBusy = nil
-            ns.Print("The game won't let addons learn recipes by themselves here - use the gold Learn button (one click each).")
+            -- 2.5.1: remembered, so it isn't tried (and blocked, into your error log) again every session
+            if ns.S then ns.S.autoLearn = false end
+            ns.Print("The game won't let addons learn recipes by themselves here - use the gold Learn button (one click each). Auto-learn is now off (/dw autolearn on to try again).")
         end
         return
     end

@@ -10,8 +10,8 @@ tooltip names the set, so you know not to sell it.
 From then on, shifting into Bear or Cat Form (or back to caster) puts that set on.
 Travel, aquatic and other forms leave your gear alone.
 
-In a fight the game won't let anyone change armor: weapons change at once, the rest the moment
-the fight ends. Items are found in your bags by their exact link first (the enchanted one wins).
+In a fight the game won't let an addon change gear (weapons included): the set goes on the
+moment the fight ends. Items are found in your bags by their exact link first (the enchanted one wins).
 
 /tw list            what each set holds
 /tw wear bear       put a set on now

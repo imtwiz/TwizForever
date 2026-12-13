@@ -50,10 +50,10 @@ L("bear chest: " .. GetInventoryItemLink("player", 5))
 assert(GetInventoryItemID("player", 1) == 201 and GetInventoryItemLink("player", 5):find("item:205:999") and GetInventoryItemID("player", 16) == 216, "bear set on, enchanted chest")
 -- in a fight, shift to caster: weapon now, armor when the fight ends
 combat = true; formID = nil; SIM.Fire("UPDATE_SHAPESHIFT_FORM"); SIM.Advance(3)
-L(("in a fight: head %s weapon %s"):format(GetInventoryItemID("player", 1), GetInventoryItemID("player", 16)))
-assert(GetInventoryItemID("player", 16) == 116 and GetInventoryItemID("player", 1) == 201, "weapon only in combat")
+L(("in a fight (no change): head %s weapon %s"):format(GetInventoryItemID("player", 1), GetInventoryItemID("player", 16)))
+assert(GetInventoryItemID("player", 16) == 216 and GetInventoryItemID("player", 1) == 201, "1.1.1: nothing changes in combat, weapons included")
 combat = false; SIM.Fire("PLAYER_REGEN_ENABLED"); SIM.Advance(3)
-assert(GetInventoryItemID("player", 1) == 101 and GetInventoryItemID("player", 5) == 105, "armor after the fight")
+assert(GetInventoryItemID("player", 1) == 101 and GetInventoryItemID("player", 5) == 105 and GetInventoryItemID("player", 16) == 116, "whole set after the fight")
 L("after the fight: caster armor on")
 -- travel form (another form ID): gear stays
 formID = 3; GetShapeshiftFormInfo = function() return nil, true, true, 783 end

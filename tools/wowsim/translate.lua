@@ -20,7 +20,8 @@ assert(TwizTranslateDB.custom.es and TwizTranslateDB.custom.es["need a tank"] ==
 assert(TwizTranslateDB.custom["need a tank"] == nil)
 assert(TwizTranslateDB and TwizTranslateDB.enabled, "on by default")
 
-local function say(msg, ct) sent = {}; SendChatMessage(msg, ct or "SAY"); return sent end
+-- 1.4.1: everything you type goes through the chat box (the game's send functions aren't replaced any more)
+local say
 -- 1.1.2: translated right in the chat box after the game parses it, then sent as is
 local box = { text = "", ct = "PARTY" }
 function box:GetText() return self.text end
@@ -33,6 +34,7 @@ local function typeAndEnter(t, ct)
     C_ChatInfo.SendChatMessage(box.text, box.ct)
     return sent
 end
+say = function(msg, ct) return typeAndEnter(msg, ct or "SAY") end
 local b1 = typeAndEnter("hello how are you")
 L("chat box: " .. b1[1].msg)
 assert(b1[1].msg == "hola cómo estás" and #b1 == 1, "translated in the box, sent once")
@@ -45,19 +47,17 @@ assert(box.text == "hello", "only on Enter")
 local long = {}
 for k = 1, 30 do long[#long + 1] = "i need a healer and a tank for the dungeon" end
 b1 = typeAndEnter(table.concat(long, ", "))
-assert(#b1 >= 2, "long box line split when sent")
-for _, p in ipairs(b1) do assert(#p.msg <= 255) end
+assert(#b1 == 1 and #b1[1].msg <= 255, "1.4.1: one line of at most 255")
 SlashCmdList.TWIZTRANSLATE("debug")
 assert(TwizTranslate.hits.parse > 0 and TwizTranslate.hookedParse)
 -- what the chat box does on a new client
 local function sayNew(msg, ct) sent = {}; C_ChatInfo.SendChatMessage(msg, ct or "SAY"); return sent end
+-- 1.4.1: the game's send functions are the game's: a line sent straight (another addon, a macro) is left alone
+assert(C_ChatInfo.SendChatMessage ~= nil and SendChatMessage ~= nil)
 local n1 = sayNew("hello how are you", "SAY")
-L("new client chat box: " .. n1[1].msg)
-assert(#n1 == 1 and n1[1].msg == "hola cómo estás", "C_ChatInfo.SendChatMessage is translated")
-n1 = sayNew("!hi")
-assert(n1[1].msg == "hi", "! is stripped on the new path too")
+assert(#n1 == 1 and n1[1].msg == "hello how are you", "direct sends untouched")
 n1 = say("thanks for the group")
-assert(#n1 == 1 and n1[1].msg == "gracias por el grupo", "old path: translated once, not twice")
+assert(#n1 == 1 and n1[1].msg == "gracias por el grupo", "translated once in the box")
 local s = say("can you help me with this quest?", "PARTY")
 L("party: " .. s[1].msg)
 assert(s[1].msg == "¿puedes ayudarme con esta misión?" and s[1].ct == "PARTY")
@@ -73,11 +73,9 @@ local link = "|cffffffff|Hitem:2589::::::::20:::::::|h[Linen Cloth]|h|r"
 s = say("wts " .. link .. " 5g a stack", "CHANNEL")
 L("trade: " .. s[1].msg)
 assert(s[1].msg == "vendo " .. link .. " 5g un montón")
--- messages sent by other addons (no chat box open) are left alone
-editOpen = false
-s = say("thanks for the group")
+-- messages sent by other addons are left alone
+s = sayNew("thanks for the group")
 assert(s[1].msg == "thanks for the group")
-editOpen = true
 -- per channel switch
 SlashCmdList.TWIZTRANSLATE("chan guild")
 s = say("thanks for the group", "GUILD")
@@ -88,13 +86,7 @@ SlashCmdList.TWIZTRANSLATE("")
 s = say("thanks")
 assert(s[1].msg == "thanks")
 SlashCmdList.TWIZTRANSLATE("on")
--- long lines split at 255 without cutting links
-local long = {}
-for k = 1, 30 do long[#long + 1] = "i need a healer and a tank for the dungeon" end
-s = say(table.concat(long, ", "))
-L("long message went out in " .. #s .. " parts")
-assert(#s >= 2)
-for _, p in ipairs(s) do assert(#p.msg <= 255, "part too long") end
+-- splitting keeps links whole
 local parts = TwizTranslate.splitChat(("x "):rep(100) .. link .. (" y"):rep(80), 255)
 for _, p in ipairs(parts) do
     assert(#p <= 255)

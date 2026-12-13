@@ -42,7 +42,11 @@ function NS.MakeResizable(frame, store, opts)
         if opts.onResize then opts.onResize() end
     end
 
+    -- 1.27.2: the window holds a secure button, so the game won't let it be moved or resized in a fight
+    -- ("TwizQuest was blocked from calling TwizQuestFrame:StartSizing()") - resizing waits for the end of it
+    local sizing = false
     grip:SetScript("OnMouseDown", function(_, button)
+        if InCombatLockdown() then return end
         if button == "RightButton" then Reset(); return end
         -- pin the top-left corner so only the bottom-right edge moves
         local l, t = frame:GetLeft(), frame:GetTop()
@@ -51,10 +55,13 @@ function NS.MakeResizable(frame, store, opts)
             frame:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", l, t)
         end
         store.sized = true
+        sizing = true
         frame:StartSizing("BOTTOMRIGHT")
     end)
     grip:SetScript("OnMouseUp", function(_, button)
-        if button == "RightButton" then return end
+        if button == "RightButton" or not sizing then return end
+        sizing = false
+        if InCombatLockdown() then return end
         frame:StopMovingOrSizing()
         store.winW, store.winH = frame:GetWidth(), frame:GetHeight()
         SavePos()
