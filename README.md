@@ -74,3 +74,7 @@ Once a day (6:37 pm Eastern) a GitHub Action posts the day's addon updates to Di
 - Post now / repost: Actions tab > Discord release notes > Run workflow (optionally a commit, tag or date in "since").
 - Preview locally: `python3 tools/discord_notes.py --dry-run --since "2 days ago"`
 - Write commit messages as `TwizName 1.2.3: what changed` - that text becomes the note.
+
+## Discord chatbot
+
+`tools/discord_bot` is the **Twiz Addons** bot: `@Twiz Addons <question>` or `/ask` answers from these docs (Claude), `/twiz` browses every addon with a dropdown (what it does, version, commands), `/commands` lists slash commands. Runs in Docker; setup in its README.

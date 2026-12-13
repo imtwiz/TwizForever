@@ -1,0 +1,10 @@
+services:
+  twizbot:
+    build: .
+    container_name: twizbot
+    restart: unless-stopped
+    env_file: .env
+    volumes:
+      - twizbot-data:/data
+volumes:
+  twizbot-data:
