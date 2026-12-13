@@ -1,6 +1,9 @@
 TwizSwap - layer swaps for WoW: Forever
 
-Press Swap (window, key binding or /ts swap):
+The small TwizSwap bar: left-click swaps, right-click turns hosting on/off (green dot = hosting),
+shift-drag moves it, hover shows what's going on.
+
+Press Swap (the bar, a key binding or /ts swap):
   - in a group? it leaves it first, in the same click
   - asks for an invite in the public "layer" channel (others' layer addons answer there too),
     and in General and your guild if you turn those on
@@ -12,7 +15,7 @@ Host (on by default): you invite players who ask for a layer in the layer channe
 
 Key bindings: Options > Keybindings > AddOns > TwizSwap (restart the game the first time).
 
-/ts                 show or hide the window
+/ts                 show or hide the bar
 /ts swap            ask for a swap
 /ts host on|off     invite others who ask
 /ts leave 6|off     seconds after joining before leaving the host's group (0 = at once)

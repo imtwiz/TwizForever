@@ -1,4 +1,4 @@
--- TwizSwap 1.0.0: ask, accept, leave; host
+-- TwizSwap 1.0.0 / 1.1.0 (small bar): ask, accept, leave; host
 local L = function(s) SIM.log[#SIM.log + 1] = s end
 local sent, joined, inGroup, leader, members, invited, accepted, declined, left = {}, {}, false, false, 1, {}, 0, 0, 0
 GetChannelName = function(n) if n == "layer" then return joined.layer and 5 or 0 end return 0 end
@@ -56,3 +56,14 @@ SlashCmdList.TWIZSWAP("general on"); sent = {}; ns.Swap("button")
 assert(#sent == 2 and sent[2].ch == 1, "General too")
 assert(ns.IsAsk("need layer swap pls", "general") and not ns.IsAsk("anyone know what layer the boss is on", "general"))
 SlashCmdList.TWIZSWAP("log")
+
+-- 1.1.0: the bar - left-click swaps, right-click toggles hosting
+local bar = TwizSwapFrame
+assert(bar and bar:GetWidth() <= 120 and bar:GetHeight() <= 22, "small bar")
+local h = ns.db.host
+bar:GetScript("OnClick")(bar, "RightButton")
+assert(ns.db.host ~= h, "right-click: hosting")
+inGroup = false; SIM.Advance(100); SIM.Fire("CHAT_MSG_CHANNEL", "x", "y")
+sent = {}; bar:GetScript("OnClick")(bar, "LeftButton")
+assert(#sent >= 1, "left-click: swap")
+L("bar: " .. ns.Short())

@@ -255,57 +255,79 @@ ev:SetScript("OnEvent", function(_, event, a1, a2, a3, a4, a5, a6, a7, a8, a9)
 end)
 
 ------------------------------------------------------------------------
--- the window
+-- the bar (1.1.0: a small bar, like other layer addons' mini bars)
+--   left-click: swap (or leave the host's group once you're in it)
+--   right-click: hosting on/off      shift-drag: move it
+--   hover: what's going on
 ------------------------------------------------------------------------
 local frame
+local function Short()
+    if ask and ask.joinedAt and IsInGroup() then return "Leave group", 0.3, 0.6, 1 end
+    if ask then return "Asking...", 1, 0.82, 0 end
+    if IsInGroup() then return "Leave & swap", 1, 0.5, 0.2 end
+    return "Swap layer", 0.4, 0.9, 0.4
+end
+
 function NS.BuildUI()
     if frame then return end
-    frame = CreateFrame("Frame", "TwizSwapFrame", UIParent, BackdropTemplateMixin and "BackdropTemplate" or nil)
-    frame:SetSize(220, 84)
+    frame = CreateFrame("Button", "TwizSwapFrame", UIParent, BackdropTemplateMixin and "BackdropTemplate" or nil)
+    frame:SetSize(112, 20)
     frame:SetFrameStrata("MEDIUM")
     if frame.SetBackdrop then
         frame:SetBackdrop({ bgFile = "Interface\\Tooltips\\UI-Tooltip-Background", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
-            tile = true, tileSize = 16, edgeSize = 12, insets = { left = 3, right = 3, top = 3, bottom = 3 } })
-        frame:SetBackdropColor(0.05, 0.07, 0.12, 0.85)
-        frame:SetBackdropBorderColor(0.2, 0.6, 0.9, 0.9)
+            tile = true, tileSize = 8, edgeSize = 8, insets = { left = 2, right = 2, top = 2, bottom = 2 } })
+        frame:SetBackdropColor(0.04, 0.05, 0.08, 0.8)
+        frame:SetBackdropBorderColor(0.25, 0.25, 0.3, 0.9)
     end
     local p = db.pos
     if p then frame:SetPoint(p[1], UIParent, p[2], p[3], p[4]) else frame:SetPoint("TOP", UIParent, "TOP", 0, -120) end
-    frame:SetMovable(true); frame:EnableMouse(true); frame:SetClampedToScreen(true)
+    frame:SetMovable(true); frame:SetClampedToScreen(true)
+    frame:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     frame:RegisterForDrag("LeftButton")
-    frame:SetScript("OnDragStart", function(self) self:StartMoving() end)
+    frame:SetScript("OnDragStart", function(self) if IsShiftKeyDown() then self.moving = true; self:StartMoving() end end)
     frame:SetScript("OnDragStop", function(self)
+        if not self.moving then return end
+        self.moving = nil
         self:StopMovingOrSizing()
         local a, _, b, x, y = self:GetPoint()
         db.pos = { a, b, x, y }
     end)
 
-    local title = frame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    title:SetPoint("TOPLEFT", 10, -8)
-    title:SetText("TwizSwap")
-    local close = CreateFrame("Button", nil, frame, "UIPanelCloseButton")
-    close:SetPoint("TOPRIGHT", 2, 2)
-    close:SetScale(0.8)
-    close:SetScript("OnClick", function() db.shown = false; frame:Hide() end)
+    -- host dot on the left: green = hosting, grey = not
+    frame.dot = frame:CreateTexture(nil, "OVERLAY")
+    frame.dot:SetSize(8, 8)
+    frame.dot:SetPoint("LEFT", 7, 0)
+    frame.dot:SetTexture("Interface\\Buttons\\WHITE8X8")
+    frame.text = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    frame.text:SetPoint("LEFT", frame.dot, "RIGHT", 6, 0)
+    frame.text:SetPoint("RIGHT", -6, 0)
+    frame.text:SetJustifyH("CENTER")
+    frame:SetHighlightTexture("Interface\\Buttons\\UI-Listbox-Highlight2", "ADD")
+    local hl = frame:GetHighlightTexture()
+    if hl then hl:SetAlpha(0.25); hl:ClearAllPoints(); hl:SetPoint("TOPLEFT", 3, -3); hl:SetPoint("BOTTOMRIGHT", -3, 3) end
 
-    frame.status = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    frame.status:SetPoint("TOPLEFT", 10, -26)
-    frame.status:SetPoint("TOPRIGHT", -10, -26)
-    frame.status:SetJustifyH("LEFT")
-    frame.status:SetWordWrap(true)
-
-    frame.swap = CreateFrame("Button", "TwizSwapButton", frame, "UIPanelButtonTemplate")
-    frame.swap:SetSize(120, 22)
-    frame.swap:SetPoint("BOTTOMLEFT", 8, 8)
-    frame.swap:SetScript("OnClick", function() NS.Swap("button") end)
-
-    frame.host = CreateFrame("CheckButton", nil, frame, "UICheckButtonTemplate")
-    frame.host:SetSize(22, 22)
-    frame.host:SetPoint("BOTTOMRIGHT", -52, 8)
-    frame.host:SetScript("OnClick", function(self) db.host = self:GetChecked() and true or false; NS.Refresh() end)
-    local hl = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    hl:SetPoint("LEFT", frame.host, "RIGHT", 0, 0)
-    hl:SetText("Host")
+    frame:SetScript("OnClick", function(_, button)
+        if button == "RightButton" then
+            db.host = not db.host
+            Print("hosting " .. (db.host and "on" or "off"))
+            NS.Refresh()
+            if GameTooltip:IsOwned(frame) then frame:GetScript("OnEnter")(frame) end
+            return
+        end
+        if ask and ask.joinedAt and IsInGroup() then LeaveAfterSwap("by hand") else NS.Swap("button") end
+    end)
+    frame:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+        GameTooltip:SetText("TwizSwap")
+        GameTooltip:AddLine(status, 1, 1, 1, true)
+        GameTooltip:AddLine(" ")
+        GameTooltip:AddDoubleLine("Hosting", db.host and "|cff40ff40on|r" or "|cff999999off|r")
+        GameTooltip:AddDoubleLine("Leave host's group", db.leaveAfter == false and "off" or (db.leaveAfter .. " s after joining"))
+        GameTooltip:AddLine(" ")
+        GameTooltip:AddLine("Left-click: swap   Right-click: hosting   Shift-drag: move", 0.6, 0.6, 0.6, true)
+        GameTooltip:Show()
+    end)
+    frame:SetScript("OnLeave", function() GameTooltip:Hide() end)
 
     local t = 0
     frame:SetScript("OnUpdate", function(_, el)
@@ -320,15 +342,12 @@ end
 
 function NS.Refresh()
     if not frame then return end
-    frame.status:SetText(status)
-    local label = (IsInGroup() and not (ask and ask.joinedAt)) and "Leave group & swap" or "Swap layer"
-    if ask and ask.joinedAt and IsInGroup() then label = "Leave group now" end
-    frame.swap:SetText(label)
-    frame.swap:SetScript("OnClick", function()
-        if ask and ask.joinedAt and IsInGroup() then LeaveAfterSwap("by hand") else NS.Swap("button") end
-    end)
-    frame.host:SetChecked(db.host and true or false)
+    local label, r, g, b = Short()
+    frame.text:SetText(label)
+    frame.text:SetTextColor(r, g, b)
+    if db.host then frame.dot:SetVertexColor(0.25, 1, 0.25) else frame.dot:SetVertexColor(0.4, 0.4, 0.4) end
 end
+NS.Short = Short
 
 function TwizSwap_Toggle()
     if not frame then NS.BuildUI() end
