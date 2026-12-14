@@ -4,7 +4,7 @@ Custom addons for World of Warcraft: Forever (interface 16001), written by Alan 
 
 | Addon | What it does | Version |
 |---|---|---|
-| **TwizForever** | One menu for all the Twiz addons (`/twiz` or the minimap gear): what each does, turn addons on/off, flip their main settings, one-click actions, error counts per addon. | 1.3.27 |
+| **TwizForever** | One menu for all the Twiz addons (`/twiz` or the minimap gear): what each does, turn addons on/off, flip their main settings, one-click actions, error counts per addon. | 1.3.28 |
 | **TwizAH** | Auction House profit tool: what to post, for how long and at what price (deposits, AH cut and learned sell speed included), when to vendor instead, deals, low bids, market movers, smelt-or-sell ore, craft-or-sell for every profession, Buy All Supplies for profitable crafts, cheapest missing recipes with Buy All and a max spend, undercut watch with cancel-and-repost, and one-click AH mail collection. | 2.5.1 |
 | **TwizQuest** | Plans which quests to do and in what order for the most XP per hour from where you stand, using Questie's database. Learns your kill speed, rest time, travel speed and real XP rates; counts quest items in your bank; plans around rested XP, groups, sell & repair stops; target key; log cleanup; keyboard dialogue (1-9, no Space) and flight timers built in; hearthstone and timed flights in the plan; quest item button; best reward pick; class trainer stops; minimap line. | 1.27.2 |
 | **TwizCraft** | Cheapest path to level each profession: recipe per skill range, how many, shopping list, cheapest shopping route, buy from vendors/AH, craft straight from the window, and tracks AH purchases waiting in your mailbox. Learns your real skill-up odds. | 1.13.1 |
@@ -21,6 +21,7 @@ Custom addons for World of Warcraft: Forever (interface 16001), written by Alan 
 | **TwizOpen** | Opens chests, boxes, gifts, clams and other containers in your bags automatically - never in combat, while looting, or at a vendor/bank/mail/trade/AH. | 1.0.1 |
 | **TwizErrors** | Quiets the game's spoken errors ("Not enough mana", "Not enough energy", "I can't do that yet"...); `/terr text` also hides the matching red error text. Off puts your old setting back. Also catches every addon's Lua errors in a copyable window (`/terr bugs`) - no BugSack needed. | 1.1.0 |
 | **TwizSwap** | Layer swaps (asks through LayerSwap when it's installed, with LayerSwap's window hidden): one click leaves your group, asks in the public layer channel, accepts the host's invite and leaves once you've moved; hosts for others. No timers or limits, works in a fight and dead. | 1.2.0 |
+| **TwizCD** | Countdown numbers over your action buttons so you see when an ability is back up. Uses the game's own countdown (works in a fight), sized to each button; works with the game's bars, Bartender4, Dominos, ElvUI and other bar addons. | 1.0.0 |
 | **TwizTranslate** | Type in English and your chat goes out in **Spanish, French, German, Chinese, Portuguese, Russian, Swedish, Japanese or Korean** - pick it with the button on the chat window (or `/tt lang es/fr/de/zh/pt/ru/sv/ja/ko/off`). Works in every chat (say, party, raid, guild, whispers, channels, Battle.net whispers, Communities). Chat in those languages from others gets an English line. Built-in dictionaries and grammar - no internet needed. `/tt add` your own fixes, start a line with `!` to send it as typed. | 1.4.1 |
 
 ## Install
@@ -58,6 +59,7 @@ Fully restart the game (not just `/reload`) the first time.
 | TwizForever | `/twiz` | `/twiz help` |
 | TwizErrors | `/terr` | `/terr help` |
 | TwizSwap | `/ts` | `/ts help` |
+| TwizCD | `/tcd` | `/tcd` |
 | TwizTranslate | `/tt` | `/tt help` |
 
 Each addon folder has its own `README.txt` with details.

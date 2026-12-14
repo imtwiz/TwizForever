@@ -175,6 +175,17 @@ NS.ADDONS = {
         actions = { { "Swap layer", "swap" }, { "Show / hide window", "show" }, { "Log", "log" } },
     },
     {
+        name = "TwizCD", slash = "TWIZCD", cmd = "/tcd", icon = "Interface\\Icons\\Spell_Holy_BorrowedTime",
+        blurb = "Countdown numbers over your action buttons, so you see when an ability is back up. Works with the game's bars, Bartender4 and other bar addons.",
+        db = function() return TwizCDDB end,
+        settings = {
+            { "Countdown numbers on", function(d) return NotFalse(d.on) end, function(on) return on and "on" or "off" end },
+            { "Numbers for the global cooldown", function(d) return T(d.gcd) end, flip("gcd") },
+            { "Numbers on every cooldown (not just buttons)", function(d) return T(d.all) end, flip("all") },
+        },
+        actions = { { "Bigger numbers (150%)", "size 150" }, { "Normal size", "size 100" }, { "Status", "" } },
+    },
+    {
         name = "TwizOpen", slash = "AUTOOPEN", cmd = "/ao", icon = "Interface\\Icons\\INV_Box_02",
         blurb = "Opens chests, boxes, gifts, clams and other containers in your bags - never in combat, while looting, or at a vendor, bank, mailbox, trade or AH.",
         db = function() return AutoOpenDB end,
