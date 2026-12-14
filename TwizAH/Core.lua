@@ -31,6 +31,13 @@ ns.DEFAULTS = {
     autoScanBags     = true,           -- scan your bags automatically when the AH opens
     autoVendor       = true,           -- sell to merchants anything a vendor pays more for than the AH
     keepSupplies     = true,           -- 2.5.0: never vendor or post ammo and class reagents
+    readyCheck       = true,           -- 2.6.0: leaving town, warn about worn gear and low ammo / reagents / food / water
+    readyDur         = 30,             -- warn when a piece of gear is at or under this % durability
+    readyAmmo        = 400,            -- hunters: warn under this much ammo
+    readyFood        = 10,             -- warn under this much food
+    readyDrink       = 10,             -- mana users: warn under this much drink
+    readyReagent     = 5,              -- warn under this many of a class reagent you use
+    readyBags        = 4,              -- warn with fewer free bag slots than this
     autoFullScan     = true,           -- full AH scan when you open the AH, and every 15 min while it's open
     freshMinutes     = 30,             -- auto-vendor only trusts AH prices this recent
     tooltip          = true,
@@ -591,6 +598,7 @@ local HELP = {
     "/dw mail - collect gold and items from AH mail (mailbox open)",
     "/dw autovendor on|off - auto-sell items a vendor pays more for (hold Shift at the merchant to skip once)",
     "/dw supplies on|off - never vendor or post ammo and class reagents (default on)",
+    "/dw ready - check gear, ammo, reagents, food, water and bags now; /dw ready on|off - warn when you leave a town (default on)",
     "/dw smelt - smelt your ore into bars, or sell the ore? (also the Smelt tab)",
     "/dw craft - craft with your materials or sell them? plus buy-and-craft profits (Craft tab)",
     "/dw size - reset the window size (drag the bottom-right corner to resize; right-click it to reset too)",
@@ -699,6 +707,14 @@ SlashCmdList.DEPOSITWISE = function(msg)
         if ns.UpdateWheelPost then ns.UpdateWheelPost() end
     elseif cmd == "autovendor" then
         S.autoVendor = rest:lower() ~= "off"; ns.Print("auto-vendor " .. (S.autoVendor and "on" or "off"))
+    elseif cmd == "ready" then
+        local r = rest:lower()
+        if r == "on" or r == "off" then
+            S.readyCheck = r == "on"
+            ns.Print("leaving-town check " .. r .. (S.readyCheck and ": worn gear and low ammo, reagents, food and water get a warning when you leave a town" or ""))
+        elseif ns.ReadyCheck then
+            if not ns.ReadyCheck(true) then ns.Print("ready to go: gear, ammo, reagents, food, water and bag space all fine") end
+        end
     elseif cmd == "supplies" then
         S.keepSupplies = rest:lower() ~= "off"
         ns.Print("keep ammo and class reagents " .. (S.keepSupplies and "on: never vendored or posted" or "off"))

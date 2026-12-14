@@ -37,6 +37,7 @@ local CLASS_REAGENTS = {
     [5140] = true, [5530] = true,                                    -- Flash Powder, Blinding Powder
     [2928] = true, [8924] = true, [2930] = true, [8923] = true, [5173] = true, -- poison reagents
 }
+ns.CLASS_REAGENTS = CLASS_REAGENTS
 local CLASS_REAGENT, CLASS_PROJECTILE = 5, 6
 function ns.KeepSupply(itemID)
     if not itemID or (ns.S and ns.S.keepSupplies == false) then return nil end

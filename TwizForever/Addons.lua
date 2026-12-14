@@ -20,8 +20,10 @@ NS.ADDONS = {
             { "Learn recipes in your bags", function(d) return NotFalse(d.autoLearn) end, onoff("autolearn") },
             { "Prices in item tooltips", function(d) return NotFalse(d.tooltip) end, onoff("tooltip") },
             { "Mouse wheel posts at the AH", function(d) return NotFalse(d.wheelPost) end, onoff("wheel") },
+            { "Leaving town: warn about repairs and supplies", function(d) return NotFalse(d.readyCheck) end, onoff("ready") },
         },
-        actions = { { "Open", "" }, { "Scan", "scan" }, { "Undercuts", "auctions" }, { "Collect AH mail", "mail" } },
+        actions = { { "Open", "" }, { "Scan", "scan" }, { "Undercuts", "auctions" }, { "Collect AH mail", "mail" },
+            { "Am I ready to go? (gear, ammo, food...)", "ready" } },
     },
     {
         name = "TwizQuest", slash = "QUESTROUTE", cmd = "/tq", icon = "Interface\\Icons\\INV_Misc_Map_01",
@@ -151,7 +153,7 @@ NS.ADDONS = {
     },
     {
         name = "TwizWardrobe", slash = "TWIZWARDROBE", cmd = "/tw", icon = "Interface\\Icons\\INV_Chest_Cloth_17",
-        blurb = "A gear set for each druid form: shift into Bear, Cat, Travel or Tree (or back to caster) and its set goes on. Save what you're wearing with /tw save bear, cat, caster, heal or travel. /tw heal makes caster form wear the Heal set.",
+        blurb = "A gear set for each druid form: shift into Bear, Cat, Travel or Tree (or back to caster) and its set goes on. Fishing and Gathering sets go on when you fish or gather and come off after. Save what you're wearing with /tw save bear, cat, caster, heal, travel, fish or gather. /tw heal makes caster form wear the Heal set.",
         db = function() return TwizWardrobeCharDB end,
         settings = {
             { "Switch sets with my form", function(d) return NotFalse(d.on) end, function(on) return on and "on" or "off" end },
@@ -161,7 +163,8 @@ NS.ADDONS = {
         },
         actions = { { "Save Bear set (what I wear now)", "save bear" }, { "Save Cat set (what I wear now)", "save cat" },
             { "Save Caster set (what I wear now)", "save caster" }, { "Save Heal set (what I wear now)", "save heal" },
-            { "Save Travel set (what I wear now)", "save travel" }, { "List sets", "list" } },
+            { "Save Travel set (what I wear now)", "save travel" }, { "Save Fishing set (what I wear now)", "save fish" },
+            { "Save Gathering set (what I wear now)", "save gather" }, { "List sets", "list" } },
     },
     {
         name = "TwizSwap", slash = "TWIZSWAP", cmd = "/ts", icon = "Interface\\Icons\\Spell_Arcane_PortalDalaran",
@@ -171,6 +174,7 @@ NS.ADDONS = {
             { "Host (invite players who ask)", function(d) return NotFalse(d.host) end, function(on) return on and "host on" or "host off" end },
             { "Also ask in General", function(d) return T(d.general) end, function(on) return on and "general on" or "general off" end },
             { "Also ask my guild", function(d) return T(d.guild) end, function(on) return on and "guild on" or "guild off" end },
+            { "Flash the bar when a rare is already dead", function(d) return NotFalse(d.rares) end, flip("rares") },
         },
         actions = { { "Swap layer", "swap" }, { "Show / hide window", "show" }, { "Log", "log" } },
     },

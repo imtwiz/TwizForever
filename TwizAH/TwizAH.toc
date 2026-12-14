@@ -2,7 +2,7 @@
 ## Title: TwizAH
 ## Notes: Researches the Auction House, factors in deposits and the AH cut, and tells you what to post, for how long, and at what price - or when to just vendor it.
 ## Author: Alan Sherbourne
-## Version: 2.5.1
+## Version: 2.6.0
 ## SavedVariables: DepositWiseDB
 ## OptionalDeps: TwizCraft, TwizChef
 ## IconTexture: Interface\Icons\INV_Misc_Coin_01
@@ -15,6 +15,7 @@ Supplies.lua
 Recipes.lua
 Scanner.lua
 Protect.lua
+Ready.lua
 Mail.lua
 Auctions.lua
 Resize.lua

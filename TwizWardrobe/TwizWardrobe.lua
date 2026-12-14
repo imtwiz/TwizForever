@@ -2,6 +2,11 @@
 -- /tw save bear; the same for Cat Form (/tw save cat) and, if you want, caster form
 -- (/tw save caster). From then on, shifting into a form puts its set on.
 --
+-- 1.3.0: Fishing and Gathering sets (/tw save fish, /tw save gather). Fishing goes on when you cast
+-- Fishing (if the pole wasn't on yet, cast again), Gathering when your mouse is over a herb, an ore vein or
+-- a skinnable corpse, or you start gathering. When you stop - a minute after your last cast for fishing,
+-- 20 seconds after your last gather - your form's set goes back on, or what you were wearing before.
+--
 -- 1.2.0: two more sets. Heal (/tw save heal) goes on in Tree of Life, and in caster form when heal mode is
 -- on (/tw heal) or you have no Caster set. Travel (/tw save travel) goes on in Travel Form, Aquatic Form and
 -- flight forms.
@@ -21,10 +26,14 @@ local WEAPON = { [16] = true, [17] = true, [18] = true }
 local SLOTNAME = { [1] = "head", [2] = "neck", [3] = "shoulders", [5] = "chest", [6] = "waist", [7] = "legs",
     [8] = "feet", [9] = "wrists", [10] = "hands", [11] = "ring 1", [12] = "ring 2", [13] = "trinket 1",
     [14] = "trinket 2", [15] = "back", [16] = "main hand", [17] = "off hand", [18] = "ranged" }
-local NAMES = { bear = "Bear", cat = "Cat", caster = "Caster", heal = "Heal", travel = "Travel" }
-local KEYS = { "bear", "cat", "caster", "heal", "travel" }
+local NAMES = { bear = "Bear", cat = "Cat", caster = "Caster", heal = "Heal", travel = "Travel", fish = "Fishing", gather = "Gathering" }
+local KEYS = { "bear", "cat", "caster", "heal", "travel", "fish", "gather" }
 local WHERE = { bear = "Bear Form", cat = "Cat Form", caster = "caster form",
-    heal = "Tree of Life, or caster form with heal mode on (/tw heal)", travel = "Travel, Aquatic or flight form" }
+    heal = "Tree of Life, or caster form with heal mode on (/tw heal)", travel = "Travel, Aquatic or flight form",
+    fish = "when you cast Fishing, and comes off a minute after your last cast",
+    gather = "when your mouse is over a herb, ore vein or skinnable corpse, and comes off 20 seconds after your last gather" }
+local ACTIVITY = { fish = true, gather = true }
+local ALIAS = { fishing = "fish", gathering = "gather", herb = "gather", mining = "gather", skinning = "gather" }
 NS.KEYS = KEYS
 NS.SLOTS = SLOTS
 
@@ -131,7 +140,7 @@ local function Step()
         local tag = job.key .. ":" .. invSlot
         if not missingTold[tag] then
             missingTold[tag] = true
-            Print(("%s set: %s for your %s isn't in your bags."):format(NAMES[job.key], link, SLOTNAME[invSlot] or invSlot))
+            Print(("%s set: %s for your %s isn't in your bags."):format(NAMES[job.key] or job.key, link, SLOTNAME[invSlot] or invSlot))
         end
         return C_Timer.After(0, Step)
     end
@@ -142,26 +151,27 @@ local function Step()
     C_Timer.After(0.15, Step)
 end
 
-function NS.Wear(key, quiet)
+function NS.Wear(key, quiet, set)
     if not db or not key then return end
-    local set = db.sets[key]
+    set = set or db.sets[key]
     if not set then return end
     queue = {}
     for _, invSlot in ipairs(SLOTS) do
         local link = set[invSlot]
-        if link then queue[#queue + 1] = { slot = invSlot, link = link, key = key } end
+        if link then queue[#queue + 1] = { slot = invSlot, link = link, key = key, set = set } end
     end
     -- 1.1.1: in a fight nothing changes, weapons included (the game blocked the weapon swap: "TwizWardrobe was
     -- blocked from calling PickupInventoryItem()" in your error log) - the whole set goes on the moment it ends
     if InCombatLockdown() then
         queue = {}
         pendingKey = key
+        if key == "before" then NS.back = set end
         return
     else
         pendingKey = nil
     end
     if not busy then busy = true; Step() end
-    if not quiet and db.chat then Print("wearing your " .. NAMES[key] .. " set") end
+    if not quiet and db.chat then Print("wearing your " .. (NAMES[key] or key) .. " set") end
 end
 
 function NS.Save(key)
@@ -181,14 +191,95 @@ function NS.Save(key)
 end
 
 local lastKey
+local activity   -- { key =, untilT =, before = { [slot] = link } } while fishing / gathering
 local function OnForm()
     if not db or db.on == false then return end
     local key = FormKey()
     if not key or key == lastKey then return end
     lastKey = key
+    if activity then
+        if key == "caster" or key == "heal" then return end   -- still fishing/gathering in caster form
+        local before = activity.before
+        activity = nil
+        if not db.sets[key] then NS.Wear("before", true, before); return end
+    end
     if db.sets[key] then NS.Wear(key, true) end
 end
 NS.OnForm = OnForm
+
+------------------------------------------------------------------------
+-- 1.3.0: fishing and gathering
+------------------------------------------------------------------------
+local KEEP = { fish = 60, gather = 20 }
+local function Snapshot(set)
+    local before = {}
+    for invSlot in pairs(set) do before[invSlot] = GetInventoryItemLink("player", invSlot) or false end
+    return before
+end
+local function StartActivity(key)
+    if not db or db.on == false or not db.sets[key] then return end
+    local now = GetTime()
+    if activity and activity.key == key then
+        activity.untilT = now + KEEP[key]
+        if pendingKey == nil and not InCombatLockdown() and not busy then NS.Wear(key, true) end   -- a slot that didn't make it
+        return
+    end
+    local f = Form()
+    if f ~= "caster" and f ~= "tree" then return end   -- shapeshifted: you can't fish or gather like that anyway
+    local before = activity and activity.before or Snapshot(db.sets[key])
+    for invSlot in pairs(db.sets[key]) do if before[invSlot] == nil then before[invSlot] = GetInventoryItemLink("player", invSlot) or false end end
+    activity = { key = key, untilT = now + KEEP[key], before = before }
+    NS.Wear(key, true)
+    if db.chat then Print("wearing your " .. NAMES[key] .. " set") end
+end
+NS.StartActivity = StartActivity
+NS.Activity = function() return activity end
+
+local function EndActivity()
+    if not activity then return end
+    local before = activity.before
+    activity = nil
+    if InCombatLockdown() then pendingKey = "back"; NS.back = before; return end
+    lastKey = FormKey()
+    if lastKey and db.sets[lastKey] then NS.Wear(lastKey, true)
+    else
+        -- what you had on before; an empty slot (false) stays as the set left it
+        local set = {}
+        for invSlot, link in pairs(before) do if link then set[invSlot] = link end end
+        NS.Wear("before", true, set)
+    end
+    if db.chat then Print("done - your gear is back") end
+end
+NS.EndActivity = EndActivity
+
+local SPELLS = { ["Fishing"] = "fish", ["Herb Gathering"] = "gather", ["Herbalism"] = "gather", ["Mining"] = "gather",
+    ["Skinning"] = "gather" }
+local function Secret(v) return issecretvalue and issecretvalue(v) end
+local function SpellKey(spellID)
+    if not spellID or Secret(spellID) then return end
+    local name = (C_Spell and C_Spell.GetSpellName and C_Spell.GetSpellName(spellID)) or (GetSpellInfo and GetSpellInfo(spellID))
+    if type(name) ~= "string" or Secret(name) then return end
+    return SPELLS[name]
+end
+NS.SpellKey = SpellKey
+
+-- a herb, ore vein or skinnable corpse under the mouse
+local NODE_WORDS = { "Herbalism", "Mining", "Skinnable", "Requires Herbalism", "Requires Mining", "Requires Skinning" }
+local function TooltipNode(tip)
+    if not db or not db.sets.gather or InCombatLockdown() then return end
+    if tip.GetItem then local _, link = tip:GetItem(); if link then return end end
+    local name = tip:GetName() or "GameTooltip"
+    for i = 2, math.min(tip:NumLines() or 0, 6) do
+        local fs = _G[name .. "TextLeft" .. i]
+        local t = fs and fs:GetText()
+        if type(t) == "string" and not Secret(t) then
+            for _, w in ipairs(NODE_WORDS) do
+                if t:find(w, 1, true) then StartActivity("gather"); return end
+            end
+        end
+    end
+end
+NS.TooltipNode = TooltipNode
 
 ------------------------------------------------------------------------
 -- 1.1.0: set items marked red in your bags (Bagnon and the game's own bags),
@@ -324,7 +415,9 @@ ev:RegisterEvent("UPDATE_SHAPESHIFT_FORM")
 ev:RegisterEvent("PLAYER_REGEN_ENABLED")
 ev:RegisterEvent("PLAYER_LOGIN")
 ev:RegisterEvent("BAG_UPDATE_DELAYED")
-ev:SetScript("OnEvent", function(_, event, a1)
+for _, e in ipairs({ "UNIT_SPELLCAST_SENT", "UNIT_SPELLCAST_START", "UNIT_SPELLCAST_CHANNEL_START",
+    "UNIT_SPELLCAST_FAILED", "UNIT_SPELLCAST_SUCCEEDED" }) do pcall(ev.RegisterEvent, ev, e) end
+ev:SetScript("OnEvent", function(_, event, a1, a2, a3, a4)
     if event == "ADDON_LOADED" then
         if a1 ~= ADDON then return end
         TwizWardrobeCharDB = TwizWardrobeCharDB or {}
@@ -342,18 +435,36 @@ ev:SetScript("OnEvent", function(_, event, a1)
         if _G.ContainerFrameCombinedBags then
             _G.ContainerFrameCombinedBags:HookScript("OnShow", function() C_Timer.After(0, NS.RefreshMarks) end)
         end
+        if GameTooltip and GameTooltip.HookScript then
+            GameTooltip:HookScript("OnShow", function(tip) pcall(TooltipNode, tip) end)
+        end
+        C_Timer.NewTicker(2, function()
+            if activity and GetTime() > activity.untilT then
+                local ch = UnitChannelInfo and UnitChannelInfo("player")
+                local ca = UnitCastingInfo and UnitCastingInfo("player")
+                if (ch and not Secret(ch)) or (ca and not Secret(ca)) then activity.untilT = GetTime() + 5; return end
+                EndActivity()
+            end
+        end)
     elseif event == "BAG_UPDATE_DELAYED" then
         pcall(HookBagnon)   -- in case Bagnon loaded after us
         NS.RefreshMarks()
     elseif event == "PLAYER_ENTERING_WORLD" then
         lastKey = FormKey()
+    elseif event:find("^UNIT_SPELLCAST") then
+        if a1 ~= "player" then return end
+        -- SENT: unit, target, castGUID, spellID; the rest: unit, castGUID, spellID
+        local key = SpellKey(event == "UNIT_SPELLCAST_SENT" and a4 or a3)
+        if key then StartActivity(key) end
     elseif event == "UPDATE_SHAPESHIFT_FORM" then
         C_Timer.After(0.1, OnForm)
     elseif event == "PLAYER_REGEN_ENABLED" then
         if pendingKey and db.on ~= false then
             local k = pendingKey
             pendingKey = nil
-            if FormKey() == k then NS.Wear(k, true) end
+            if activity then NS.Wear(activity.key, true)
+            elseif k == "back" or k == "before" then lastKey = nil; activity = { key = "x", untilT = 0, before = NS.back or {} }; EndActivity()
+            elseif FormKey() == k then NS.Wear(k, true) end
         end
     end
 end)
@@ -361,14 +472,20 @@ end)
 ------------------------------------------------------------------------
 -- /tw
 ------------------------------------------------------------------------
-local HELP = "/tw save bear|cat|caster|heal|travel - save what you have on | wear <set> | list | clear <set> | heal (caster form wears Heal) | on | off | mark | chat"
+local HELP = "/tw save bear|cat|caster|heal|travel|fish|gather - save what you have on | wear <set> | list | clear <set> | heal (caster form wears Heal) | fish / gather (put on or take off now) | on | off | mark | chat"
 SLASH_TWIZWARDROBE1 = "/tw"
 SLASH_TWIZWARDROBE2 = "/wardrobe"
 SLASH_TWIZWARDROBE3 = "/twizwardrobe"
 SlashCmdList["TWIZWARDROBE"] = function(msg)
     local cmd, rest = (msg or ""):lower():match("^%s*(%S*)%s*(.-)%s*$")
+    rest = ALIAS[rest] or rest
+    if cmd == "fish" or cmd == "gather" then
+        if not db.sets[cmd] then Print("no " .. NAMES[cmd] .. " set saved yet - /tw save " .. cmd); return end
+        if activity and activity.key == cmd then EndActivity() else StartActivity(cmd) end
+        return
+    end
     if (cmd == "save" or cmd == "wear" or cmd == "clear") and not NAMES[rest] then
-        Print("which set? bear, cat, caster, heal or travel - e.g. /tw " .. cmd .. " bear"); return
+        Print("which set? bear, cat, caster, heal, travel, fish or gather - e.g. /tw " .. cmd .. " bear"); return
     end
     if cmd == "save" then
         NS.Save(rest)

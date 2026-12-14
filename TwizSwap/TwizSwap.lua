@@ -17,6 +17,10 @@
 -- hosts answer it), right-click is LayerSwap's Host on/off, and LayerSwap's windows stay hidden.
 -- /ts own switches back to TwizSwap's own engine below; /ts lsui lets LayerSwap's window show again.
 --
+-- 1.3.0: a rare that's already dead (seen on your target, mouseover, a nameplate or the minimap's rare
+-- marker) makes the bar flash "Rare dead - swap" with a sound and a warning: one click swaps you to
+-- another layer, where it may still be up. /ts rares turns it off.
+--
 -- Hosting: with Host on, TwizSwap invites players who ask for a layer in the layer channel or by
 -- whisper ("inv layer"), so others can swap through you.
 --
@@ -28,7 +32,7 @@ local db
 local CHANNEL = "layer"
 local ASK_LINE = "inv layer pls"
 local ASK_WAIT = 90          -- how long an ask is kept waiting for an invite (only so a late invite isn't taken for an old ask)
-local DEFAULTS = { host = true, leaveAfter = 3, general = false, guild = false, shown = true, chat = true }
+local DEFAULTS = { host = true, leaveAfter = 3, general = false, guild = false, shown = true, chat = true, rares = true }
 
 local function Print(m) DEFAULT_CHAT_FRAME:AddMessage("|cff33ccffTwizSwap|r: " .. tostring(m)) end
 NS.Print = Print
@@ -124,6 +128,7 @@ end
 -- 1. the click: leave a group, ask
 function NS.Swap(via)
     if not db then return end
+    if NS.ClearRare then NS.ClearRare() end
     if NS.UseLayerSwap() then
         Log("LayerSwap swap", via or "?")
         _G.LayerSwap_SwapKey()   -- LayerSwap's own key: asks, accepts, leaves (with your edits to it)
@@ -324,7 +329,14 @@ end)
 --   hover: what's going on
 ------------------------------------------------------------------------
 local frame
+local Short0
 local function Short()
+    local label, r, g, b = Short0()
+    -- 1.3.0: a dead rare takes over the bar while nothing else is going on
+    if NS.RareAlert and NS.RareAlert() and r == 0.4 and g == 0.9 then return "Rare dead - swap", 1, 0.35, 1 end
+    return label, r, g, b
+end
+Short0 = function()
     if NS.UseLayerSwap() then
         local t = NS.LayerSwapLabel()
         local lower = t:lower()
@@ -397,6 +409,8 @@ function NS.BuildUI()
     frame:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
         GameTooltip:SetText("TwizSwap")
+        local rare = NS.RareAlert and NS.RareAlert()
+        if rare then GameTooltip:AddLine(rare .. " is dead on this layer - click to swap and look for it on another.", 1, 0.5, 1, true) end
         if NS.UseLayerSwap() then
             GameTooltip:AddLine("Asking through LayerSwap (its window hidden).", 0.6, 0.8, 1, true)
             GameTooltip:AddLine(NS.LayerSwapLabel(), 1, 1, 1, true)
@@ -465,7 +479,7 @@ _G["BINDING_NAME_TWIZSWAP_SWAP"] = "Swap layer (leaves a group first)"
 _G["BINDING_NAME_TWIZSWAP_TOGGLE"] = "Show or hide the TwizSwap window"
 
 local function onoff(v) return v and "on" or "off" end
-local HELP = "/ts swap | show | host on|off | leave <seconds>|off | general on|off | guild on|off | own | lsui | chat | log | status"
+local HELP = "/ts swap | show | host on|off | leave <seconds>|off | general on|off | guild on|off | rares | own | lsui | chat | log | status"
 SLASH_TWIZSWAP1 = "/ts"
 SLASH_TWIZSWAP2 = "/twizswap"
 SlashCmdList["TWIZSWAP"] = function(msg)
@@ -499,6 +513,10 @@ SlashCmdList["TWIZSWAP"] = function(msg)
         local l = db.log or {}
         Print(#l == 0 and "the log is empty" or ("last " .. math.min(20, #l) .. " lines:"))
         for i = math.max(1, #l - 19), #l do DEFAULT_CHAT_FRAME:AddMessage("  " .. l[i]) end
+    elseif cmd == "rares" then
+        db.rares = not db.rares
+        Print("dead-rare alerts " .. onoff(db.rares) .. (db.rares and " - the bar flashes when a rare you see is already dead" or ""))
+        if not db.rares then NS.ClearRare() end
     elseif cmd == "status" then
         Print(status)
         Print(("host %s, leave after %s, General %s, guild %s"):format(onoff(db.host),

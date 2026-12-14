@@ -2,7 +2,7 @@
 ## Title: TwizWardrobe
 ## Notes: Wears a saved gear set for each druid form: one in Bear Form, another in Cat Form (and one in caster form if you like). Saves what you have on with /tw save bear|cat|caster. /tw
 ## Author: Alan Sherbourne
-## Version: 1.2.0
+## Version: 1.3.0
 ## SavedVariablesPerCharacter: TwizWardrobeCharDB
 ## IconTexture: Interface\Icons\INV_Chest_Cloth_17
 
