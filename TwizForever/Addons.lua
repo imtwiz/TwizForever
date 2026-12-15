@@ -179,6 +179,16 @@ NS.ADDONS = {
         actions = { { "Swap layer", "swap" }, { "Show / hide window", "show" }, { "Log", "log" } },
     },
     {
+        name = "TwizOhShit", slash = "TWIZOHSHIT", cmd = "/os", icon = "Interface\\Icons\\INV_Potion_54",
+        blurb = "The oh-shit key: your best healthstone, best healing potion and your class's defensives (Barkskin, Evasion, Shield Wall...) in one press. Bind it in Key Bindings > AddOns > TwizOhShit.",
+        db = function() return TwizOhShitDB end,
+        settings = {
+            { "Show the button on screen", function(d) return NotFalse(d.shown) end, function(on) return on and "show" or "hide" end },
+            { "Add my best mana potion", function(d) return T(d.mana) end, flip("mana") },
+        },
+        actions = { { "What does one press do?", "" } },
+    },
+    {
         name = "TwizCD", slash = "TWIZCD", cmd = "/tcd", icon = "Interface\\Icons\\Spell_Holy_BorrowedTime",
         blurb = "Countdown numbers over your action buttons, so you see when an ability is back up. Works with the game's bars, Bartender4 and other bar addons.",
         db = function() return TwizCDDB end,

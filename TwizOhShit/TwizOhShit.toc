@@ -1,0 +1,9 @@
+## Interface: 16001
+## Title: TwizOhShit
+## Notes: One emergency key: your best healthstone, your best healing potion and your class's defensive cooldowns (Barkskin, Evasion, Shield Wall...) all in one press. Picks the best you have and keeps itself up to date. /os
+## Author: Alan Sherbourne
+## Version: 1.0.0
+## SavedVariables: TwizOhShitDB
+## IconTexture: Interface\Icons\INV_Potion_54
+
+TwizOhShit.lua
