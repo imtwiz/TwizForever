@@ -1,6 +1,6 @@
 -- TwizAH 2.6.0: the leaving-town check. When you walk out of a town or inn (the game stops calling you
 -- rested), TwizAH looks you over and warns - chat, a line on screen and a sound - about:
---   gear at or under 30% durability (or broken), hunters under 400 ammo, under 10 food, mana users under
+--   gear at or under 60% durability (or broken), hunters under 400 ammo, under 10 food, mana users under
 --   10 drink, under 5 of a class reagent you carry, and fewer than 4 free bag slots.
 -- Nothing to warn about = nothing said. /dw ready checks now; /dw ready off turns the warning off.
 local ADDON, ns = ...
@@ -81,7 +81,7 @@ local function Problems()
             if not worst or pct < worst then worst, worstSlot = pct, slot end
         end
     end
-    if worst and worst <= (S.readyDur or 30) then
+    if worst and worst <= (S.readyDur or 60) then
         out[#out + 1] = worst == 0 and ("your " .. SLOTNAME[worstSlot] .. " is broken - repair")
             or ("gear worn down (" .. SLOTNAME[worstSlot] .. " at " .. worst .. "%) - repair")
     end

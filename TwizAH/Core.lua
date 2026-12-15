@@ -32,7 +32,7 @@ ns.DEFAULTS = {
     autoVendor       = true,           -- sell to merchants anything a vendor pays more for than the AH
     keepSupplies     = true,           -- 2.5.0: never vendor or post ammo and class reagents
     readyCheck       = true,           -- 2.6.0: leaving town, warn about worn gear and low ammo / reagents / food / water
-    readyDur         = 30,             -- warn when a piece of gear is at or under this % durability
+    readyDur         = 60,             -- warn when a piece of gear is at or under this % durability (2.6.1: was 30)
     readyAmmo        = 400,            -- hunters: warn under this much ammo
     readyFood        = 10,             -- warn under this much food
     readyDrink       = 10,             -- mana users: warn under this much drink
@@ -62,6 +62,8 @@ function ns.InitDB()
     local db = DepositWiseDB
     db.settings = db.settings or {}
     CopyDefaults(ns.DEFAULTS, db.settings)
+    if db.settings.readyDur == 30 and not db.settings.readyDur61 then db.settings.readyDur = 60 end -- 2.6.1
+    db.settings.readyDur61 = true
     -- v1.3: new-server minimum profit; move anyone still on the old 10s default
     if (db.settings.version or 0) < 3 then
         if db.settings.dealMinProfit == 1000 then db.settings.dealMinProfit = 500 end

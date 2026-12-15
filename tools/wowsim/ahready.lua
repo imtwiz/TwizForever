@@ -17,21 +17,21 @@ SIM.Fire("ADDON_LOADED", "TwizAH"); SIM.Fire("PLAYER_LOGIN"); SIM.Fire("PLAYER_E
 local function Leave() SIM.resting = false; SIM.Fire("PLAYER_UPDATE_RESTING"); SIM.Advance(3) end
 local function Enter() SIM.resting = true; SIM.Fire("PLAYER_UPDATE_RESTING"); SIM.Advance(1) end
 -- all good: nothing said
-SIM.durability = { [1] = { 50, 60 }, [5] = { 90, 100 } }
+SIM.durability = { [1] = { 40, 60 }, [5] = { 90, 100 } }
 SIM.PutInBags(4540, 20); SIM.PutInBags(159, 20); SIM.PutInBags(17026, 10)
 local p = ns.ReadyProblems(); L("ready: " .. #p .. " problems " .. table.concat(p, "; "))
 assert(#p == 0, "ready")
 Leave(); assert(#warns == 0 and sounds == 0, "nothing to say")
 Enter()
 -- worn chest, low water, low thornroot
-SIM.durability[5] = { 20, 100 }
+SIM.durability[5] = { 60, 100 }
 SIM.bags = {}; SIM.PutInBags(4540, 20); SIM.PutInBags(159, 4); SIM.PutInBags(17026, 2)
 Leave()
 L("warn: " .. tostring(warns[1]))
 p = ns.ReadyProblems(); L("problems: " .. table.concat(p, "; "))
 assert(#warns == 1 and sounds == 1, "warned once")
 local all = table.concat(p, "|")
-assert(all:find("chest at 20%%") and all:find("drink low: 4") and all:find("low: 2") and not all:find("food low"), "right problems")
+assert(all:find("chest at 60%%") and all:find("drink low: 4") and all:find("low: 2") and not all:find("food low"), "right problems")
 -- ran out of thornroot entirely: still warned (seen before)
 SIM.bags = {}; SIM.PutInBags(4540, 20); SIM.PutInBags(159, 20)
 p = ns.ReadyProblems(); assert(table.concat(p, "|"):find("low: 0"), "reagent run out")
