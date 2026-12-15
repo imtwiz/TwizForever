@@ -134,6 +134,18 @@ local function Done()
     end
     ns.Print(("Researched %d items. %d worth posting: expected %s vs %s from a vendor."):format(
         #ns.items, post, ns.Money(ev), ns.Money(vend)))
+    local baits, walls = {}, {}
+    for _, it in ipairs(ns.items) do
+        local pi = it.priceInfo
+        if pi and pi.bait then baits[#baits + 1] = ("%s (%d at %s)"):format(it.link or "?", pi.bait.qty, ns.Money(pi.bait.unit)) end
+        if pi and pi.inflated then walls[#walls + 1] = ("%s (cheapest %s)"):format(it.link or "?", ns.Money(pi.inflated)) end
+    end
+    if #baits > 0 then
+        ns.Print("Ignored bait listings (a few units far under the real price - buy them if you like, but they're not the price): " .. table.concat(baits, ", "))
+    end
+    if #walls > 0 then
+        ns.Print("Only silly-high listings, so these are priced near their usual price instead: " .. table.concat(walls, ", "))
+    end
 end
 
 Pump = function()
@@ -172,7 +184,7 @@ Pump = function()
     end)
 end
 
-local function Resolve(it, unit, ownLowest, listed)
+local function Resolve(it, unit, ownLowest, listed, info)
     if it.priceOnly then
         if unit then ns.RecordPrice(it.itemID, unit) end
         FinishCurrent()
@@ -180,6 +192,7 @@ local function Resolve(it, unit, ownLowest, listed)
         Pump()
         return
     end
+    it.priceInfo = info
     if unit then
         it.market = unit
         it.ownLowest = ownLowest
@@ -208,7 +221,8 @@ local function FinishLookup(rows)
     local cb = current.lookup
     local id = current.itemID
     if rows and rows[1] then
-        for _, r in ipairs(rows) do if not r.own then ns.RecordPrice(id, r.unit); break end end
+        local real = ns.RealLow(rows, ns.TrustedRef(id))
+        if real then ns.RecordPrice(id, real) end
     end
     FinishCurrent()
     pcall(cb, rows)
@@ -228,13 +242,15 @@ local function OnCommodityResults(itemID)
         return FinishLookup(rows)
     end
     if n == 0 then return Resolve(current, nil) end
-    local first = C_AuctionHouse.GetCommoditySearchResultInfo(itemID, 1)
     local listed = SafeCall(C_AuctionHouse.GetCommoditySearchResultsQuantity, itemID)
-    if first then
-        -- If the cheapest listing is already yours, match it rather than undercutting yourself
-        local own = first.containsOwnerItem and (first.numOwnerItems or first.quantity) >= first.quantity
-        Resolve(current, first.unitPrice, own, listed)
+    local rows = {}
+    for i = 1, math.min(n, 25) do
+        local r = C_AuctionHouse.GetCommoditySearchResultInfo(itemID, i)
+        if r then rows[#rows + 1] = { unit = r.unitPrice, qty = r.quantity, own = IsOwnRow(r) } end
     end
+    -- the cheapest real listing (bait skipped); if it's already yours, match it rather than undercutting yourself
+    local unit, own, info = ns.PostingPrice(itemID, rows)
+    Resolve(current, unit, own, listed, info)
 end
 
 local function OnItemResults(itemKey)
@@ -251,14 +267,17 @@ local function OnItemResults(itemKey)
         end
         return FinishLookup(rows)
     end
-    for i = 1, n do
+    local rows = {}
+    for i = 1, math.min(n, 25) do
         local r = C_AuctionHouse.GetItemSearchResultInfo(itemKey, i)
         if r and r.buyoutAmount and r.buyoutAmount > 0 then
-            local unit = math.floor(r.buyoutAmount / math.max(1, r.quantity or 1))
-            return Resolve(current, unit, r.containsOwnerItem, n)
+            rows[#rows + 1] = { unit = math.floor(r.buyoutAmount / math.max(1, r.quantity or 1)), qty = r.quantity or 1,
+                own = r.containsOwnerItem and true or false }
         end
     end
-    Resolve(current, nil, nil, 0)
+    if not rows[1] then return Resolve(current, nil, nil, 0) end
+    local unit, own, info = ns.PostingPrice(current.itemID, rows)
+    Resolve(current, unit, own, n, info)
 end
 
 -- Ask the AH about one item; cb(rows) gets { {unit, qty, own, auctionID}, ... } cheapest first, or nil
@@ -518,25 +537,16 @@ function ns.AbortFullScan(reason)
     end
 end
 
-local function Median(sorted, totalCount)
-    -- sorted = array of {unit, count} ascending; weighted median by count
-    local half, run = totalCount / 2, 0
-    for _, e in ipairs(sorted) do
-        run = run + e[2]
-        if run >= half then return e[1] end
-    end
-    return sorted[#sorted] and sorted[#sorted][1]
-end
-
 local function IsMe(owner)
     if not owner then return false end
     local me = UnitName("player")
     return owner == me or owner:sub(1, #me + 1) == me .. "-"
 end
+ns.IsMe = IsMe
 
 local function ItemBasics(itemID)
     local name, link, _, _, _, _, _, _, _, icon, vendor = C_Item.GetItemInfo(itemID)
-    if not name then C_Item.RequestLoadItemDataByID(itemID) end
+    if not name then C_Item.RequestLoadItemDataByID(itemID); ns.dealsMissingInfo = true end
     return name, link, icon, vendor or 0
 end
 
@@ -569,26 +579,40 @@ local function AddDeal(deals, d)
     table.insert(deals, d)
 end
 
+-- 2.7.0: market values from a full scan, worked out once per scan (bait skipped, walls ignored)
+function ns.ComputeMarket(raw)
+    local now = time()
+    local mk = {}
+    for itemID, entries in pairs(raw) do
+        if entries[1] then
+            local m = ns.MarketFromEntries(entries, IsMe)
+            mk[itemID] = m
+            ns.db.market[itemID] = { min = m.low, med = m.value, n = m.n, q = m.q, t = now, s = m.sellers, r = m.ref }
+        end
+    end
+    ns.scanMarket = mk
+    return mk
+end
+
 function ns.BuildDeals(fromScan)
     local S = ns.S
     local deals = {}
     local raw = ns.rawScan
-    local now = time()
-    local today = tonumber(date("%Y%m%d"))
+    local mk = ns.scanMarket or (raw and ns.ComputeMarket(raw)) or {}
+    ns.dealsMissingInfo = false
+    ns.dealsSkipped = { junk = 0, gear = 0, thin = 0, bait = 0 }
+    local skipped = ns.dealsSkipped
 
     if raw then
         for itemID, entries in pairs(raw) do
-            -- entries were sorted cheapest-first when the scan was processed
-            local count = 0
-            for _, e in ipairs(entries) do count = count + e[2] end
-            local med = Median(entries, count)
-            ns.db.market[itemID] = { min = entries[1][1], med = med, n = #entries, q = count, t = now }
-          if not ns.IsExcluded(itemID) then
+          local m = mk[itemID]
+          if m and not ns.IsExcluded(itemID) then
             local name, link, icon, vendor = ItemBasics(itemID)
             local base = { itemID = itemID, name = name, link = link, icon = icon,
-                speed = ns.MarketStats(itemID) }
+                speed = ns.MarketStats(itemID), sellers = m.sellers }
 
             -- 1) AH -> vendor: listed below what a vendor pays. Guaranteed, no deposit, no waiting.
+            --    The one deal that's safe for grays and gear too: the vendor price is fixed.
             if vendor > 0 and entries[1][1] < vendor then
                 local qty, cost = BuyBand(entries, vendor, nil)
                 local d = CopyTable(base)
@@ -598,82 +622,88 @@ function ns.BuildDeals(fromScan)
                 AddDeal(deals, d)
             end
 
-            -- 2) Snipe & relist: a gap between cheap listings and the next real price
-            if #entries >= S.dealMinListings and med and med > 0 and entries[1][1] < med * S.dealThreshold then
-                local limit = med * S.dealThreshold
-                local cap, known = SpeedCap(itemID)
-                local qty, cost = BuyBand(entries, limit, cap)
-                -- resell 1c under the first listing at or above the gap, never above the median
-                local wall = med
-                for _, e in ipairs(entries) do
-                    if e[1] >= limit and not IsMe(e[3]) then wall = e[1]; break end
-                end
-                local resale = math.max(1, math.min(wall, med) - 1)
-                if qty > 0 and resale * (1 - S.ahCut) > cost / qty then
-                    local L = ns.BestListing(itemID, qty, resale)
-                    local d = CopyTable(base)
-                    d.kind, d.qty, d.cost, d.buyBelow, d.target = "FLIP", qty, cost, math.floor(limit), resale
-                    d.profit = L.ev - cost
-                    d.duration, d.deposit, d.p, d.known = L.d, L.dep, L.p, known
-                    d.plan = ("Buy %d under %s, relist at %s for %s (%.0f%% sell chance). The next seller up is at %s."):format(
-                        qty, ns.Money(limit), ns.Money(resale), ns.DURATION_LABEL[L.d], L.p * 100, ns.Money(wall))
-                    AddDeal(deals, d)
+            -- flips and dips only where the AH price means something
+            local tradeable = true
+            if ns.IsJunk(itemID) then tradeable = false; skipped.junk = skipped.junk + 1
+            elseif ns.IsVariantGear(itemID) then tradeable = false; skipped.gear = skipped.gear + 1 end
+            local ref, norm = ns.DealReference(itemID, m)
+            local cap, known = SpeedCap(itemID)
+            -- an item that's known to sell, or has a usual price from earlier days
+            local proven = known or norm ~= nil
+
+            -- 2) Snipe & relist: cheap listings well under what several sellers ask
+            if tradeable and ref and ref > 0 and entries[1][1] < ref * S.dealThreshold then
+                if m.sellers < S.dealMinListings or not proven then
+                    skipped.thin = skipped.thin + 1
+                else
+                    local limit = ref * S.dealThreshold
+                    local qty, cost = BuyBand(entries, limit, cap)
+                    -- resell 1c under the first other seller at or above the gap, never above the reference
+                    local wall = ref
+                    for _, e in ipairs(entries) do
+                        if e[1] >= limit and not IsMe(e[3]) then wall = e[1]; break end
+                    end
+                    local resale = math.max(1, math.floor(math.min(wall, ref)) - 1)
+                    if qty > 0 and resale * (1 - S.ahCut) > cost / qty then
+                        local L = ns.BestListing(itemID, qty, resale)
+                        local d = CopyTable(base)
+                        d.kind, d.qty, d.cost, d.buyBelow, d.target = "FLIP", qty, cost, math.floor(limit), resale
+                        d.profit = L.ev - cost
+                        d.duration, d.deposit, d.p, d.known = L.d, L.dep, L.p, known
+                        d.plan = ("Buy %d under %s, relist at %s for %s (%.0f%% sell chance). %d sellers ask %s or more."):format(
+                            qty, ns.Money(limit), ns.Money(resale), ns.DURATION_LABEL[L.d], L.p * 100, m.sellers, ns.Money(wall))
+                        if m.bait > 0 then d.plan = d.plan .. " Includes a tiny bait listing - grab it, but don't price off it." end
+                        AddDeal(deals, d)
+                    end
                 end
             end
 
             -- 3) Dip: well below its usual price over recent days - buy and relist when it recovers
-            local h = ns.db.history[itemID]
-            if h then
-                local sum, n = 0, 0
-                for day, v in pairs(h) do
-                    if day < today and v.med then sum = sum + v.med; n = n + 1 end
-                end
-                if n >= 3 then
-                    local norm = sum / n
-                    if entries[1][1] < norm * 0.75 then
-                        local cap, known = SpeedCap(itemID)
-                        local qty, cost = BuyBand(entries, norm * 0.85, cap)
-                        local resale = math.floor(norm * 0.95)
-                        if qty > 0 then
-                            local L = ns.BestListing(itemID, qty, resale)
-                            local d = CopyTable(base)
-                            d.kind, d.qty, d.cost, d.buyBelow, d.target = "DIP", qty, cost, math.floor(norm * 0.85), resale
-                            d.profit = L.ev - cost
-                            d.duration, d.deposit, d.p, d.known = L.d, L.dep, L.p, known
-                            d.plan = ("Usually about %s (%d-day average), now %s. Buy %d and relist near %s once it recovers. Speculative: prices can keep falling."):format(
-                                ns.Money(norm), n, ns.Money(entries[1][1]), qty, ns.Money(resale))
-                            AddDeal(deals, d)
-                        end
-                    end
+            local flipped = deals[#deals] and deals[#deals].itemID == itemID and deals[#deals].kind == "FLIP"
+            if tradeable and not flipped and norm and m.sellers >= 2 and m.low < norm * 0.75 then
+                local qty, cost = BuyBand(entries, norm * 0.85, cap)
+                local resale = math.floor(math.min(norm * 0.95, m.ref * 1.2))
+                if qty > 0 and resale * (1 - S.ahCut) > cost / qty then
+                    local L = ns.BestListing(itemID, qty, resale)
+                    local d = CopyTable(base)
+                    d.kind, d.qty, d.cost, d.buyBelow, d.target = "DIP", qty, cost, math.floor(norm * 0.85), resale
+                    d.profit = L.ev - cost
+                    d.duration, d.deposit, d.p, d.known = L.d, L.dep, L.p, known
+                    d.plan = ("Usually about %s (median of recent days), now %s. Buy %d and relist near %s once it recovers. Speculative: prices can keep falling."):format(
+                        ns.Money(norm), ns.Money(m.low), qty, ns.Money(resale))
+                    AddDeal(deals, d)
                 end
             end
-          end -- not excluded
+          end -- has market, not excluded
         end
     end
 
     -- 4) Vendor -> AH: things a merchant sells for less than the AH pays (learned when you visit merchants)
-    for itemID, m in pairs(ns.db.merchant or {}) do
+    for itemID, mm in pairs(ns.db.merchant or {}) do
         local ahLow = ns.KnownPrice(itemID)
-        if ahLow and m.cost and m.cost > 0 and not ns.IsExcluded(itemID) then
+        local mkt = ns.db.market[itemID]
+        if ahLow and mkt and mkt.med then ahLow = math.min(ahLow, mkt.med) end   -- never above market value
+        if ahLow and mm.cost and mm.cost > 0 and not ns.IsExcluded(itemID) and ns.Tradeable(itemID)
+            and (not mkt or (mkt.s or 99) >= 2) then
             local resale = ahLow - 1
-            if resale * (1 - S.ahCut) > m.cost then
+            if resale * (1 - S.ahCut) > mm.cost then
                 local cap, known = SpeedCap(itemID)
                 local qty = cap
-                if m.avail and m.avail > 0 then qty = math.min(qty, m.avail) end
+                if mm.avail and mm.avail > 0 then qty = math.min(qty, mm.avail) end
                 local L = ns.BestListing(itemID, qty, resale)
                 local name, link, icon = ItemBasics(itemID)
                 AddDeal(deals, { kind = "MERCHANT", itemID = itemID, name = name, link = link, icon = icon,
-                    speed = ns.MarketStats(itemID), qty = qty, cost = m.cost * qty, buyBelow = m.cost, target = resale,
-                    profit = L.ev - m.cost * qty, duration = L.d, deposit = L.dep, p = L.p, known = known,
-                    plan = ("Buy %d from %s%s for %s each, list at %s."):format(qty, m.npc or "a vendor",
-                        m.zone and (" (" .. m.zone .. ")") or "", ns.Money(m.cost), ns.Money(resale))
-                        .. ((m.avail and m.avail > 0) and " Limited stock." or "") })
+                    speed = ns.MarketStats(itemID), qty = qty, cost = mm.cost * qty, buyBelow = mm.cost, target = resale,
+                    profit = L.ev - mm.cost * qty, duration = L.d, deposit = L.dep, p = L.p, known = known,
+                    plan = ("Buy %d from %s%s for %s each, list at %s."):format(qty, mm.npc or "a vendor",
+                        mm.zone and (" (" .. mm.zone .. ")") or "", ns.Money(mm.cost), ns.Money(resale))
+                        .. ((mm.avail and mm.avail > 0) and " Limited stock." or "") })
             end
         end
     end
 
     table.sort(deals, function(a, b) return a.profit > b.profit end)
-    while #deals > 200 do table.remove(deals) end
+    for i = #deals, 201, -1 do deals[i] = nil end
     ns.deals = deals
     if raw and fromScan then
         ns.RecordHistory()
@@ -692,8 +722,9 @@ function ns.BuildBidDeals()
             local name, link, icon, vendor = ItemBasics(c.itemID)
             local floorValue = vendor * c.count                     -- a vendor always pays this
             local relist
-            if m and m.min then
-                local unit = math.min(m.min, m.med or m.min) - 1    -- conservative: the lower of cheapest and median
+            -- grays and gear: the AH price is noise, so only the vendor price counts
+            if m and m.min and ns.Tradeable(c.itemID) and (m.s or 99) >= 2 then
+                local unit = math.min(m.min, m.med or m.min) - 1    -- conservative: the lower of cheapest real price and market value
                 if unit > 0 then relist = ns.BestListing(c.itemID, c.count, unit); relist.unit = unit end
             end
             local ahValue = relist and relist.ev or 0
@@ -864,7 +895,7 @@ function ns.RecordHistory()
     local today = DayKey()
     local hist = ns.db.history
     for itemID, m in pairs(ns.db.market) do
-        if m.t and DayKey(m.t) == today and m.med then
+        if m.t and DayKey(m.t) == today and m.med and ns.Tradeable(itemID) and (m.s or 99) >= 2 then
             local h = hist[itemID]
             if not h then h = {}; hist[itemID] = h end
             h[today] = { med = m.med, q = m.q }
@@ -892,7 +923,7 @@ function ns.BuildMovers()
                 ns.hasTrendData = true
                 local before = h[prevDay]
                 local m = ns.db.market[itemID]
-                if before.med > 0 and m and (m.n or 0) >= ns.S.dealMinListings then
+                if before.med > 0 and m and (m.s or m.n or 0) >= ns.S.dealMinListings and ns.Tradeable(itemID) then
                     local change = (now.med - before.med) / before.med
                     if math.abs(change) >= 0.10 then
                         local name, link, _, _, _, _, _, _, _, icon = C_Item.GetItemInfo(itemID)
@@ -919,18 +950,30 @@ local function ProcessReplicate()
     ns.processingTicker = nil
     local ticks = 0
     local hasExist = C_Item.DoesItemExistByID ~= nil
+    local exists = {}           -- itemID -> true/false, asked once per item instead of once per auction
     local timeLeft = C_AuctionHouse.GetReplicateItemTimeLeft
+    local getInfo = C_AuctionHouse.GetReplicateItemInfo
+    local clock = debugprofilestop
+    local BUDGET = 10           -- ms of work per frame, so the game never stutters while it chews through the scan
     ticker = C_Timer.NewTicker(0.01, function()
         if not ns.ahOpen then return ns.AbortFullScan("the Auction House was closed.") end
         ticks = ticks + 1
-        local stop = math.min(total, i + 2000)
+        local start = clock and clock()
+        local stop = clock and total or math.min(total, i + 2000)
         while i < stop do
+            if clock and (i % 200 == 0) and clock() - start > BUDGET then break end
             -- returns: name, texture, count, quality, usable, level, levelType, minBid, minIncrement,
             --          buyoutPrice, bidAmount, highBidder, bidderFullName, owner, ownerFullName,
             --          saleStatus, itemID, hasAllInfo
-            local _, _, count, _, _, _, _, minBid, minInc, buyout, bidAmount, highBidder, _, owner, ownerFull, _, itemID = C_AuctionHouse.GetReplicateItemInfo(i)
+            local _, _, count, quality, _, _, _, minBid, minInc, buyout, bidAmount, highBidder, _, owner, ownerFull, _, itemID = getInfo(i)
             -- the game sometimes returns entries for items that don't exist; skip those
-            if itemID and (not hasExist or C_Item.DoesItemExistByID(itemID)) then
+            local ok = itemID and exists[itemID]
+            if itemID and ok == nil then
+                ok = (not hasExist) or C_Item.DoesItemExistByID(itemID) or false
+                exists[itemID] = ok
+                if ok then ns.NoteQuality(itemID, quality) end
+            end
+            if ok then
                 local band = timeLeft and timeLeft(i) -- 0 <30m, 1 30m-2h, 2 2h-12h, 3 >12h
                 if minBid and minBid > 0 and not highBidder then
                     local nextBid = (bidAmount and bidAmount > 0) and (bidAmount + (minInc or 0)) or minBid
@@ -957,14 +1000,20 @@ local function ProcessReplicate()
                 ns.Print(ns.fullScanStatus)
                 return
             end
-            for _, entries in pairs(raw) do table.sort(entries, function(a, b) return a[1] < b[1] end) end
+            local byPrice = function(a, b) return a[1] < b[1] end
+            for _, entries in pairs(raw) do table.sort(entries, byPrice) end
             ns.rawScan = raw
             ns.bidRaw = bids
+            ns.ComputeMarket(raw)
             pcall(ns.Rates_OnFullScan, raw)
             ns.BuildDeals(true)
             ns.fullScanStatus = ("Scanned %d auctions. %d deals found."):format(total, #ns.deals)
-            -- item names/vendor prices load async; rebuild once they arrive
-            C_Timer.After(3, function() ns.BuildDeals(); ns.UI.Refresh() end)
+            local sk = ns.dealsSkipped
+            if sk and (sk.junk + sk.gear + sk.thin) > 0 then
+                ns.fullScanStatus = ns.fullScanStatus .. (" Ignored %d gray, %d gear and %d one-seller or unproven price gaps."):format(sk.junk, sk.gear, sk.thin)
+            end
+            -- item names/vendor prices load async; rebuild once they arrive (only if some were missing)
+            if ns.dealsMissingInfo then C_Timer.After(3, function() ns.BuildDeals(); ns.UI.Refresh() end) end
             ns.ReEvaluateAll()
             ns.UI.Refresh()
             ns.lastFullScanDone = time()

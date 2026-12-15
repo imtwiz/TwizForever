@@ -1,6 +1,6 @@
 -- Performance scenario: a realistic-size AH (6000 items, ~60k listings), full scan twice,
 -- count UI refreshes and measure CPU per phase.
-local ADDON_DIR = ADDON_DIR
+local ADDON_DIR = ADDON_DIR or (REPO .. "/TwizAH")
 math.randomseed(42)
 for id = 100000, 105999 do
     SIM.items[id] = { name = "Item " .. id, vendor = math.random(1, 500), classID = (id % 3 == 0) and 2 or 7, subID = id % 13, quality = 1, uncached = (id % 4 == 0), gear = (id % 3 == 0) }
@@ -47,3 +47,4 @@ local parts = {}
 for k, v in pairs(DepositWiseDB) do parts[#parts + 1] = ("%s=%.0fKB"):format(k, size(v) / 1024) end
 table.sort(parts)
 PERF[#PERF + 1] = "SV: " .. table.concat(parts, " ")
+io.stderr:write(table.concat(PERF, "\n") .. "\n")

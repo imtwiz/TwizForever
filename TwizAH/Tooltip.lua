@@ -36,7 +36,10 @@ local function OnItemTooltip(tooltip, data)
     tooltip:AddDoubleLine("|cff33ff99DW|r " .. label, ns.Money(net), 1, 1, 1)
     local m = ns.db.market[itemID]
     if m and m.med then
-        tooltip:AddDoubleLine("|cff33ff99DW|r Market median", ns.Money(m.med) .. ("  (%d listed)"):format(m.q or 0), 1, 1, 1)
+        tooltip:AddDoubleLine("|cff33ff99DW|r Market value", ns.Money(m.med) .. ("  (%d listed%s)"):format(m.q or 0,
+            m.s and (", " .. m.s .. " sellers") or ""), 1, 1, 1)
+        local usual = ns.UsualPrice and ns.UsualPrice(itemID)
+        if usual then tooltip:AddDoubleLine("|cff33ff99DW|r Usual price (recent days)", ns.Money(usual), 1, 1, 1) end
     end
     -- how fast it moves, and the listing length worth using
     local demand = ns.MarketStats and ns.MarketStats(itemID)

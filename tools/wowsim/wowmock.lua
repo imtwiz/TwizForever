@@ -317,7 +317,7 @@ function C_AuctionHouse.GetReplicateItemInfo(i)
     local it, l = I(r.id), r.l
     local buyout = l.noBuyout and 0 or l.unit * l.qty
     -- name, texture, count, quality, usable, level, levelType, minBid, minIncrement, buyout, bidAmount, highBidder, bidderFull, owner, ownerFull, saleStatus, itemID, hasAllInfo
-    return it.name, it.icon, l.qty, it.quality, true, 1, "", l.minBid or 0, l.minInc or 0, buyout, l.bid or 0, false, nil, nil, nil, 0, r.id, not it.uncached
+    return it.name, it.icon, l.qty, it.quality, true, 1, "", l.minBid or 0, l.minInc or 0, buyout, l.bid or 0, false, nil, l.owner, l.owner, 0, r.id, not it.uncached
 end
 function C_AuctionHouse.GetReplicateItemLink(i) local r = SIM.rep[i + 1] return r and select(2, C_Item.GetItemInfo(r.id)) end
 function C_AuctionHouse.GetReplicateItemTimeLeft(i) local r = SIM.rep[i + 1] return r and (r.l.timeLeft or 2) end

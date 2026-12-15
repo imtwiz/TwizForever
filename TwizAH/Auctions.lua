@@ -45,8 +45,12 @@ local function Advise(a)
     a.repostDeposit = dep
     a.newUnit = newUnit
     local net = newUnit * a.qty * (1 - ns.S.ahCut)
+    -- never chase a price down by more than a third in one repost: that's how bait drains sellers
+    if newUnit < a.unit * 0.66 then
+        a.reason = ("Undercut hard (%s vs your %s) - that looks like a price war or a dump. Wait it out or check before reposting."):format(
+            ns.Money(a.otherLow), ns.Money(a.unit))
     -- worth it if: the auction isn't about to end anyway, and the repost clears its deposit 5x over
-    if (a.timeLeftSec or 0) >= 30 * 60 and net >= dep * 5 then
+    elseif (a.timeLeftSec or 0) >= 30 * 60 and net >= dep * 5 then
         a.cancel = true
         a.reason = ("Cancel and repost at %s: you're behind %d cheaper unit%s. New deposit %s."):format(
             ns.Money(newUnit), a.ahead, a.ahead == 1 and "" or "s", ns.Money(dep))
@@ -76,15 +80,15 @@ local function CheckUndercuts()
                 if not rows then
                     a.status = "UNKNOWN"
                 else
-                    -- units from other sellers listed cheaper than you
-                    local ahead, otherLow = 0, nil
+                    -- units from other sellers listed cheaper than you - bait (a few units far under the
+                    -- real price, put there to drag undercutters down) doesn't count
+                    local otherLow, baitQty, baitUnit = ns.RealLow(rows, ns.TrustedRef(a.itemID))
+                    local ahead = 0
                     for _, r in ipairs(rows) do
-                        if not r.own then
-                            otherLow = otherLow or r.unit
-                            if r.unit < a.unit then ahead = ahead + (r.qty or 1) end
-                        end
+                        if not r.own and otherLow and r.unit >= otherLow and r.unit < a.unit then ahead = ahead + (r.qty or 1) end
                     end
                     a.ahead, a.otherLow = ahead, otherLow
+                    a.bait = (baitQty or 0) > 0 and { unit = baitUnit, qty = baitQty } or nil
                     a.status = ahead > 0 and "UNDERCUT" or "LOWEST"
                     Advise(a)
                 end

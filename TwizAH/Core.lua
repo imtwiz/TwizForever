@@ -130,11 +130,11 @@ function ns.Expand(db)
             db.history[id] = t
         end
     end
-    -- market[itemID] = "min,med,n,q,t"
+    -- market[itemID] = "min,med,n,q,t[,sellers]" (2.7.0: min = cheapest real price, med = market value)
     for id, m in pairs(db.market or {}) do
         if type(m) == "string" then
-            local a, b, c, d, e = m:match("([^,]*),([^,]*),([^,]*),([^,]*),([^,]*)")
-            db.market[id] = { min = num(a), med = num(b), n = num(c), q = num(d), t = num(e) }
+            local a, b, c, d, e, f = m:match("([^,]*),([^,]*),([^,]*),([^,]*),([^,]*),?([^,]*)")
+            db.market[id] = { min = num(a), med = num(b), n = num(c), q = num(d), t = num(e), s = num(f) }
         end
     end
     -- rates[itemID] = "u,h,x,n,t"
@@ -159,6 +159,7 @@ function ns.Compact(db)
     for id, m in pairs(db.market or {}) do
         if type(m) == "table" and m.min then
             db.market[id] = fmt(m.min) .. "," .. fmt(m.med or m.min) .. "," .. (m.n or 0) .. "," .. (m.q or 0) .. "," .. (m.t or 0)
+                .. (m.s and ("," .. m.s) or "")
         end
     end
     for id, r in pairs(db.rates or {}) do
@@ -553,7 +554,10 @@ function ns.Evaluate(it)
     r.bestEV = bestEV
     r.gain = bestEV - r.vendorTotal
 
-    if bestEV <= r.vendorTotal then
+    -- 2.7.0: grays go to the vendor. Their AH "prices" are noise and they almost never sell.
+    if r.vendorTotal > 0 and ns.IsJunk and ns.IsJunk(it.itemID) then
+        r.verdict = "VENDOR"; r.junk = true
+    elseif bestEV <= r.vendorTotal then
         r.verdict = "VENDOR"
     elseif r.gain < S.minGain then
         r.verdict = "MARGINAL"
