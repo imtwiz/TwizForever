@@ -23,7 +23,7 @@ NS.ADDONS = {
             { "Leaving town: warn about repairs and supplies", function(d) return NotFalse(d.readyCheck) end, onoff("ready") },
         },
         actions = { { "Open", "" }, { "Scan", "scan" }, { "Undercuts", "auctions" }, { "Collect AH mail", "mail" },
-            { "Am I ready to go? (gear, ammo, food...)", "ready" } },
+            { "Am I ready to go? (gear, ammo, food...)", "ready" }, { "Quest items on the AH", "quests" } },
     },
     {
         name = "TwizQuest", slash = "QUESTROUTE", cmd = "/tq", icon = "Interface\\Icons\\INV_Misc_Map_01",

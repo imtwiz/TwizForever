@@ -262,7 +262,7 @@ local function OnItemResults(itemKey)
             local r = C_AuctionHouse.GetItemSearchResultInfo(itemKey, i)
             if r and r.buyoutAmount and r.buyoutAmount > 0 then
                 rows[#rows + 1] = { unit = math.floor(r.buyoutAmount / math.max(1, r.quantity or 1)), qty = r.quantity or 1,
-                    own = IsOwnRow(r), auctionID = r.auctionID }
+                    own = IsOwnRow(r), auctionID = r.auctionID, buyout = r.buyoutAmount }
             end
         end
         return FinishLookup(rows)

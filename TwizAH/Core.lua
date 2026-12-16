@@ -604,6 +604,7 @@ local HELP = {
     "/dw mail - collect gold and items from AH mail (mailbox open)",
     "/dw autovendor on|off - auto-sell items a vendor pays more for (hold Shift at the merchant to skip once)",
     "/dw supplies on|off - never vendor or post ammo and class reagents (default on)",
+    "/dw quests - quest items you still need that are on the AH, with prices (Quests tab)",
     "/dw ready - check gear, ammo, reagents, food, water and bags now; /dw ready on|off - warn when you leave a town (default on)",
     "/dw smelt - smelt your ore into bars, or sell the ore? (also the Smelt tab)",
     "/dw craft - craft with your materials or sell them? plus buy-and-craft profits (Craft tab)",
@@ -640,6 +641,9 @@ SlashCmdList.DEPOSITWISE = function(msg)
         ns.PostNextMarginal()
     elseif cmd == "postbest" then
         ns.PostNextBest()
+    elseif cmd == "quests" then
+        ns.UI.Show(); ns.UI.SetTab("QUESTS")
+        if ns.ahOpen then ns.RefreshQuestPrices() end
     elseif cmd == "recipes" then
         ns.UI.Show(); ns.UI.SetTab("RECIPES")
     elseif cmd == "autolearn" then

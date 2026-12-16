@@ -83,8 +83,9 @@ local TABS = {
     { key = "AUCTIONS", label = "Auctions" },
     { key = "SESSION", label = "Session" },
     { key = "RECIPES", label = "Recipes" },
+    { key = "QUESTS",  label = "Quests" },
 }
-local MAIN_TABS = { "BRIEF", "BAGS", "DEALS", "MOVERS", "RECIPES", "AUCTIONS" }
+local MAIN_TABS = { "BRIEF", "BAGS", "DEALS", "MOVERS", "RECIPES", "QUESTS", "AUCTIONS" }
 local MORE_TABS = { "SMELT", "CRAFT", "SESSION" }
 local function TabLabel(key)
     for _, t in ipairs(TABS) do if t.key == key then return t.label end end
