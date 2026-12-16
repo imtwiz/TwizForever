@@ -2,7 +2,7 @@
 ## Title: TwizCD
 ## Notes: Countdown numbers on your action buttons so you can see when an ability is back up. Works with the game's bars, Bartender4 and other bar addons. /tcd
 ## Author: Alan Sherbourne
-## Version: 1.0.0
+## Version: 1.0.1
 ## SavedVariables: TwizCDDB
 ## IconTexture: Interface\Icons\Spell_Holy_BorrowedTime
 

@@ -70,3 +70,16 @@ assert(blizz.cooldown.hide == true and cvars.countdownForCooldowns == "0", "off 
 SlashCmdList.TWIZCD("on"); assert(blizz.cooldown.hide == false and cvars.countdownForCooldowns == "1", "on again")
 SlashCmdList.TWIZCD("")
 L("ok")
+-- 1.0.1: a nameplate aura icon hides its numbers with a value addons can't test in a fight
+local SECRET = setmetatable({}, { __index = function() error("secret boolean tested") end })
+issecretvalue = function(v) return v == SECRET end
+local plate = CreateFrame("Frame", "NamePlate1Aura1")
+local pcd = CreateFrame("Cooldown", nil, plate, "CooldownFrameTemplate")
+pcd:SetCooldown(1, 10)
+local ok = pcall(pcd.SetHideCountdownNumbers, pcd, SECRET)
+assert(ok, "nameplate aura with a secret value: no error")
+-- one of our buttons gets a secret value too: no error, left alone until the next update
+ok = pcall(bt4.cooldown.SetHideCountdownNumbers, bt4.cooldown, SECRET)
+assert(ok, "our button with a secret value: no error")
+issecretvalue = nil
+L("secret ok")

@@ -5,6 +5,8 @@
 -- fight) on every action button's cooldown, and makes them big and readable for the button's size.
 -- It hooks the cooldown widget itself, so every bar addon that draws cooldowns the normal way gets
 -- it: the game's bars, Bartender4, Dominos, ElvUI, EnhanceQoL... no per-addon setup.
+--
+-- 1.0.1: fixed an error from nameplate buff icons in a fight (a hidden on/off value was tested).
 local ADDON, NS = ...
 local db
 local DEFAULTS = { on = true, scale = 100, gcd = false, all = false, color = { 1, 0.95, 0.4 } }
@@ -93,7 +95,11 @@ local function Hook()
     -- a bar addon that turns the numbers back off (its own "hide numbers" option): turn them on again
     if type(methods.SetHideCountdownNumbers) == "function" then
         hooksecurefunc(methods, "SetHideCountdownNumbers", function(cd, hide)
-            if hide and not busy and known[cd] and Wanted(cd) then Apply(cd) end
+            -- 1.0.1: only look at our own buttons' cooldowns, and never test a hidden-in-combat value
+            -- (nameplate buff icons pass one - testing it is blocked and threw an error)
+            if busy or not known[cd] then return end
+            if issecretvalue and issecretvalue(hide) then return end
+            if hide and Wanted(cd) then Apply(cd) end
         end)
     end
     NS.methods = methods
