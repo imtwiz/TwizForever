@@ -531,7 +531,7 @@ local function CreateRows()
         row:SetPoint("RIGHT", frame, "RIGHT", -12, 0)
         row:RegisterForClicks("LeftButtonUp")
         local hl = row:CreateTexture(nil, "HIGHLIGHT")
-        hl:SetAllPoints(); hl:SetColorTexture(1, 1, 1, 0.05)
+        hl:SetAllPoints(); hl:SetColorTexture(0.94, 0.77, 0.36, 0.09)   -- 2.17.0: gold hover
         row.sel = row:CreateTexture(nil, "BACKGROUND")
         row.sel:SetAllPoints(); row.sel:SetColorTexture(0.94, 0.77, 0.36, 0.12); row.sel:Hide()
         local line = row:CreateTexture(nil, "BACKGROUND", nil, -1)
@@ -539,7 +539,7 @@ local function CreateRows()
         line:SetColorTexture(0.137, 0.153, 0.180, 0.6)
         -- 2.16.0: soft zebra stripes instead of heavy lines
         local stripe = row:CreateTexture(nil, "BACKGROUND", nil, -2)
-        stripe:SetAllPoints(); stripe:SetColorTexture(1, 1, 1, (i % 2 == 0) and 0.022 or 0)
+        stripe:SetAllPoints(); stripe:SetColorTexture(0.49, 0.77, 1.00, (i % 2 == 0) and 0.03 or 0)   -- 2.17.0: cool tint
         row.icon = row:CreateTexture(nil, "ARTWORK")
         row.icon:SetSize(18, 18); row.icon:SetPoint("LEFT", 2, 0)
         row.qborder = ns.Skin.QualityBorder(row, row.icon)   -- 2.14.0: rarity color around the icon
@@ -617,6 +617,24 @@ local function Create()
     frame:SetSize(WIDTH, HEIGHT)
     frame:SetFrameStrata("HIGH")
     ns.Skin.Panel(frame)
+    -- 2.17.0: a little life - a warm gold-to-blue glow across the header, fading down
+    local glow = frame:CreateTexture(nil, "BACKGROUND", nil, 1)
+    glow:SetPoint("TOPLEFT", 4, -4); glow:SetPoint("TOPRIGHT", -4, -4); glow:SetHeight(66)
+    glow:SetColorTexture(1, 1, 1, 1)
+    if glow.SetGradient and CreateColor then
+        pcall(glow.SetGradient, glow, "HORIZONTAL", CreateColor(0.94, 0.77, 0.36, 0.20), CreateColor(0.49, 0.77, 1.00, 0.12))
+    else
+        glow:SetColorTexture(0.94, 0.77, 0.36, 0.10)
+    end
+    local fade = frame:CreateTexture(nil, "BACKGROUND", nil, 2)
+    fade:SetPoint("TOPLEFT", glow, "BOTTOMLEFT"); fade:SetPoint("TOPRIGHT", glow, "BOTTOMRIGHT"); fade:SetHeight(40)
+    fade:SetColorTexture(1, 1, 1, 1)
+    if fade.SetGradient and CreateColor then
+        pcall(fade.SetGradient, fade, "VERTICAL", CreateColor(0.94, 0.77, 0.36, 0), CreateColor(0.70, 0.75, 0.80, 0.05))
+    else
+        fade:SetColorTexture(0, 0, 0, 0)
+    end
+    frame.glow = glow
     frame:SetMovable(true); frame:EnableMouse(true); frame:SetClampedToScreen(true)
     frame:RegisterForDrag("LeftButton")
     frame:SetScript("OnDragStart", frame.StartMoving)
@@ -625,7 +643,7 @@ local function Create()
 
     frame.title = ns.Skin.Text(frame, "title")
     frame.title:SetPoint("TOPLEFT", 14, -14)
-    frame.title:SetText("TwizAH")
+    frame.title:SetText("|cfff0c45cTwiz|r|cff7cc4ffAH|r")   -- 2.17.0: two-tone name
 
     -- 2.13.0: when TwizAH stands in for the AH window, closing it closes the AH
     local close = ns.Skin.IconButton(frame, "x", "Close", function()
@@ -651,6 +669,13 @@ local function Create()
     for _, k in ipairs(MORE_TABS) do items[#items + 1] = { k, TabLabel(k) } end
     frame.tabBar = ns.Skin.Segmented(frame, items, function(k) SetTab(k) end, 26)
     frame.tabBar:SetPoint("TOPLEFT", 12, -36)
+    -- 2.17.0: a thin gold line under the tabs
+    local under = frame:CreateTexture(nil, "ARTWORK")
+    under:SetPoint("TOPLEFT", frame.tabBar, "BOTTOMLEFT", 0, -4); under:SetPoint("RIGHT", frame, "RIGHT", -12, 0); under:SetHeight(1)
+    under:SetColorTexture(1, 1, 1, 1)
+    if under.SetGradient and CreateColor then
+        pcall(under.SetGradient, under, "HORIZONTAL", CreateColor(0.94, 0.77, 0.36, 0.65), CreateColor(0.49, 0.77, 1.00, 0.05))
+    else under:SetColorTexture(0.94, 0.77, 0.36, 0.4) end
     frame.helpBtn = ns.Skin.IconButton(frame, "?", "Settings help (/dw help)", function() SlashCmdList.DEPOSITWISE("help") end)
     frame.helpBtn:SetPoint("RIGHT", close, "LEFT", -4, 0)
     frame.tabs = {} -- old name kept for anything that still looks

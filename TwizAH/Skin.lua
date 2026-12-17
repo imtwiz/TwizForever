@@ -12,7 +12,8 @@ local C = {
     bg       = { 0.082, 0.094, 0.114, 0.97 },
     border   = { 0.173, 0.192, 0.227, 1 },
     card     = { 0.110, 0.125, 0.153, 1 },
-    cardLine = { 0.204, 0.227, 0.267, 1 },
+    cardLine = { 0.255, 0.310, 0.388, 1 },     -- 2.17.0: a hint of blue
+    frameEdge = { 0.941, 0.769, 0.361, 0.60 }, -- 2.17.0: gold window edge
     line     = { 0.137, 0.153, 0.180, 1 },
     hover    = { 0.180, 0.204, 0.251, 1 },
     text     = { 0.910, 0.894, 0.855 },
@@ -25,6 +26,7 @@ local C = {
     blue     = { 0.486, 0.769, 1.000 },
     orange   = { 1.000, 0.690, 0.400 },
     track    = { 0.165, 0.184, 0.220, 1 },
+    blueEdge = { 0.486, 0.769, 1.000, 0.85 },  -- 2.17.0: hover edge
 }
 Skin.C = C
 Skin.HEX = {
@@ -33,17 +35,25 @@ Skin.HEX = {
 }
 function Skin.Color(name, s) return ("|cff%s%s|r"):format(Skin.HEX[name] or "ffffff", tostring(s)) end
 
-local function Backdrop(f, bg, edge)
+-- 2.17.0: rounded corners - the game's rounded tooltip edge, tinted; the fill sits just inside it.
+-- r = corner size (window 14, cards 10, buttons 8). With no edge color the edge takes the fill color,
+-- so even a borderless pill (selected tab) has round corners.
+local ROUND = "Interface\\Tooltips\\UI-Tooltip-Border"
+local function Backdrop(f, bg, edge, r)
     if not f.SetBackdrop then return end
-    f:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
+    r = r or f.round or 8
+    local inset = math.max(2, math.floor(r * 0.3 + 0.5))
+    f:SetBackdrop({ bgFile = WHITE, edgeFile = ROUND, edgeSize = r, insets = { left = inset, right = inset, top = inset, bottom = inset } })
     f:SetBackdropColor(unpack(bg))
-    if edge then f:SetBackdropBorderColor(unpack(edge)) else f:SetBackdropBorderColor(0, 0, 0, 0) end
+    local e = edge or bg          -- no edge color: the edge takes the fill color (round, borderless look)
+    f:SetBackdropBorderColor(e[1], e[2], e[3], e[4] or 1)
 end
+Skin.Backdrop = Backdrop
 
 -- the window itself (frame must be made with "BackdropTemplate")
-function Skin.Panel(f) Backdrop(f, C.bg, C.border) end
+function Skin.Panel(f) f.round = 14; Backdrop(f, C.bg, C.frameEdge, 14) end
 -- a card inside a window
-function Skin.Card(f) Backdrop(f, C.card, C.cardLine) end
+function Skin.Card(f) f.round = 10; Backdrop(f, C.card, C.cardLine, 10) end
 
 -- a 1px divider line under (or over) a region
 function Skin.Divider(parent, anchor, where)
@@ -93,10 +103,12 @@ local function Paint(b)
         Backdrop(b, hover and { 1, 1, 1, 0.07 } or { 0, 0, 0, 0 })
         b.label:SetTextColor(unpack(hover and C.text or C.muted))
     elseif k == "seg" then
-        Backdrop(b, on and C.hover or { 0, 0, 0, 0 })
-        b.label:SetTextColor(unpack(on and C.text or C.muted))
+        -- 2.17.0: the selected tab is a gold pill
+        if on then Backdrop(b, { C.gold[1], C.gold[2], C.gold[3], 1 })
+        else Backdrop(b, hover and { 1, 1, 1, 0.06 } or { 0, 0, 0, 0 }) end
+        b.label:SetTextColor(unpack(on and C.ink or (hover and C.text or C.muted)))
     else
-        Backdrop(b, hover and C.hover or C.card, C.cardLine)
+        Backdrop(b, hover and C.hover or C.card, hover and C.blueEdge or C.cardLine)
         b.label:SetTextColor(unpack(C.text))
     end
     b:SetAlpha(enabled and 1 or 0.45)
