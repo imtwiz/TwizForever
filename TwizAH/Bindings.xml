@@ -8,8 +8,8 @@
     <Binding name="DEPOSITWISE_POSTALL" category="ADDONS">
         TwizAH.PostAll()
     </Binding>
-    <Binding name="DEPOSITWISE_BUYSUPPLIES" category="ADDONS">
-        TwizAH.BuyAllSupplies()
+    <Binding name="DEPOSITWISE_BUYPICKED" category="ADDONS">
+        TwizAH.BuySupplies()
     </Binding>
     <Binding name="DEPOSITWISE_BUYRECIPES" category="ADDONS">
         TwizAH.BuyAllRecipes()

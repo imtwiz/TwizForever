@@ -469,8 +469,11 @@ local function CreateRows()
                 UI.Refresh()
             elseif ns.extraTabs[tab] and ns.extraTabs[tab].onClick then
                 ns.extraTabs[tab].onClick(self.data)
+            elseif tab == "CRAFT" and not IsShiftKeyDown() then
+                ns.ToggleCraftPick(self.data)       -- 2.9.0: pick crafts for Buy Supplies (shift-click searches the AH)
             elseif ns.ahOpen then
                 if tab == "SMELT" then SearchAHFor({ itemID = self.data.bar })
+                elseif tab == "CRAFT" and not IsShiftKeyDown() then ns.ToggleCraftPick(self.data)
                 elseif tab == "CRAFT" then SearchAHFor({ itemID = self.data.r.out })
                 else SearchAHFor(self.data) end
             end
@@ -509,7 +512,7 @@ local function SetTab(t)
     frame.scanBags:SetShown(t == "BAGS")
     frame.fullScan:SetShown(t == "DEALS" or t == "MOVERS" or t == "BRIEF" or t == "SMELT" or t == "CRAFT")
     frame.lowBids:SetShown(t == "DEALS")
-    frame.buyAll:SetShown(t == "CRAFT")
+    frame.buySel:SetShown(t == "CRAFT")
     for key, def in pairs(ns.extraTabs) do
         for _, b in ipairs(def.__buttons or {}) do b:SetShown(key == t) end
         for _, w in ipairs(def.__widgets or {}) do w:SetShown(key == t) end
@@ -699,23 +702,25 @@ local function Create()
     end)
     frame.lowBids:SetScript("OnLeave", GameTooltip_Hide)
 
-    frame.buyAll = MakeButton(frame, "Buy All Supplies", 260, function() ns.BuyAllSupplies() end, "primary")
-    frame.buyAll:SetPoint("LEFT", frame.fullScan, "RIGHT", 6, 0)
-    frame.buyAll:SetScript("OnEnter", function(self)
+    -- 2.9.0: Buy Supplies = only the crafts you picked (click rows). There's no "buy everything" button.
+    frame.buySel = MakeButton(frame, "Buy Supplies", 210, function() ns.BuySupplies() end, "primary")
+    frame.buySel:SetPoint("LEFT", frame.fullScan, "RIGHT", 6, 0)
+    frame.buySel:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
-        GameTooltip:SetText("Buy All Supplies")
-        GameTooltip:AddLine("Buys what every profitable craft on this tab is missing (Craft from bags + Buy & craft), minus what's already in your bags and bank.", 1, 1, 1, true)
-        GameTooltip:AddLine("The game needs two clicks per reagent: one gets the price, one confirms. A red price means over 1.5x its usual market price.", 0.7, 0.7, 0.7, true)
-        GameTooltip:AddLine("Reagents that are cheaper from a vendor get a 'Buy Craft Supplies' button on the merchant window instead.", 0.7, 0.7, 0.7, true)
-        local ah, ahCost, vend, vendCost = ns.SupplySummary()
+        GameTooltip:SetText("Buy Supplies")
+        GameTooltip:AddLine("Buys only what the crafts you picked are missing, minus what's already in your bags, bank and mailbox.", 1, 1, 1, true)
+        GameTooltip:AddLine("Click a row to pick it (a check mark shows); click again to unpick. Shift-click a row to search the AH for it.", 0.7, 0.7, 0.7, true)
+        GameTooltip:AddLine("Two clicks per reagent: one gets the price, one confirms. A red price means over 1.5x its usual market price.", 0.7, 0.7, 0.7, true)
+        local ah, ahCost, vend, vendCost = ns.SupplySummary("picked")
         GameTooltip:AddLine(" ")
+        GameTooltip:AddDoubleLine(("Picked crafts: %d"):format(ns.CraftPickCount()), "", 1, 1, 1)
         GameTooltip:AddDoubleLine(("From the AH (%d)"):format(ah), ns.Money(ahCost), 1, 1, 1)
         GameTooltip:AddDoubleLine(("From vendors (%d)"):format(vend), ns.Money(vendCost), 1, 1, 1)
         GameTooltip:Show()
     end)
-    frame.buyAll:SetScript("OnLeave", GameTooltip_Hide)
+    frame.buySel:SetScript("OnLeave", GameTooltip_Hide)
     frame.cancelBuy = MakeButton(frame, "Cancel", 70, function() ns.CancelSupplyPurchase() end)
-    frame.cancelBuy:SetPoint("LEFT", frame.buyAll, "RIGHT", 6, 0)
+    frame.cancelBuy:SetPoint("LEFT", frame.buySel, "RIGHT", 6, 0)
 
     for _, def in pairs(ns.extraTabs) do
         def.__buttons = {}
@@ -843,7 +848,8 @@ local function FillCraftRow(row, c)
     end
     row.icon:SetTexture(icon or 134400)
     local x = row.cells
-    x[1]:SetText(ItemLabel(link, name or c.r.name, c.r.out))
+    local picked = ns.IsCraftPicked(c)
+    x[1]:SetText((picked and "|TInterface\\Buttons\\UI-CheckBox-Check:14:14|t" or "") .. ItemLabel(link, name or c.r.name, c.r.out))
     x[2]:SetText("|cffaaaaaa" .. (c.r.prof or "") .. "|r")
     x[3]:SetText(c.kind == "FLIP" and ("|cff40c0ff%d|r"):format(c.n * c.r.made) or tostring(c.n * c.r.made))
     x[4]:SetText(c.kind == "FLIP" and "|cff808080-|r" or ns.Money(c.matsValue or 0))
@@ -855,7 +861,7 @@ local function FillCraftRow(row, c)
         x[7]:SetText("")
     end
     x[8]:SetText(ns.CRAFT_TEXT[c.verdict] or "")
-    row.sel:Hide()
+    row.sel:SetShown(picked)
 end
 
 local function FillMoverRow(row, m)
@@ -1197,10 +1203,10 @@ RefreshNow = function()
         if #ns.KnownRecipes() == 0 then
             frame.summary:SetText("No recipes yet - open your profession windows once (TwizCraft and TwizChef record them).")
         else
-            frame.summary:SetText(("From your bags: craft |cff40ff40%d|r recipe%s for |cff40ff40+%s|r.  Buy & craft: |cff40c0ff%d|r for about |cff40c0ff+%s|r."):format(
-                craft, craft == 1 and "" or "s", ns.Money(gain), flips, ns.Money(fgain)))
+            frame.summary:SetText(("From your bags: craft |cff40ff40%d|r recipe%s for |cff40ff40+%s|r.  Buy & craft: |cff40c0ff%d|r for about |cff40c0ff+%s|r.  Picked: |cfff0c45c%d|r (click rows)."):format(
+                craft, craft == 1 and "" or "s", ns.Money(gain), flips, ns.Money(fgain), ns.CraftPickCount()))
         end
-        frame.buyAll:SetText(ns.BuyButtonText())
+        frame.buySel:SetText(ns.BuyButtonText("picked"))
         frame.cancelBuy:SetEnabled(ns.buy ~= nil)
         local ah, ahCost, vend, vendCost = ns.SupplySummary()
         if ah + vend > 0 then

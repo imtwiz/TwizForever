@@ -8,7 +8,7 @@ BINDING_NAME_DEPOSITWISE_POSTMARGINAL = "Post next marginal item (profitable onl
 BINDING_NAME_DEPOSITWISE_POSTALL = "Post All: next item worth posting (best, then marginal)"
 BINDING_NAME_DEPOSITWISE_BUYRECIPES = "Buy All Recipes (next one)"
 BINDING_NAME_DEPOSITWISE_TOGGLE = "Toggle TwizAH window"
-BINDING_NAME_DEPOSITWISE_BUYSUPPLIES = "Buy All Supplies (next step)"
+BINDING_NAME_DEPOSITWISE_BUYPICKED = "Buy Supplies - only the crafts you picked (next step)"
 BINDING_NAME_DEPOSITWISE_CANCELUNDERCUT = "Cancel next undercut auction"
 
 -- WoW: Forever uses the classic auction lengths: short 2h, medium 8h, long 24h
@@ -584,7 +584,7 @@ local HELP = {
     "/dw - toggle the window",
     "/dw scan - rescan your bags (AH must be open)",
     "/dw fullscan - full AH scan for deals (once per 15 min)",
-    "/dw buysupplies - Buy All Supplies for profitable crafts (Craft tab; bindable)",
+    "/dw buypicked - Buy Supplies for only the crafts you picked on the Craft tab (click rows to pick; bindable)",
     "/dw recipes - cheapest recipes you are missing; /dw recipemax 10g sets the most Buy All spends (reset clears spent)",
     "/dw autolearn on|off - learn recipes in your bags by themselves (Learn button as backup)",
     "/dw postall - post everything worth posting, one item per press",
@@ -633,8 +633,8 @@ SlashCmdList.DEPOSITWISE = function(msg)
         ns.UI.Toggle()
     elseif cmd == "scan" then
         ns.StartBagScan()
-    elseif cmd == "buysupplies" then
-        ns.BuyAllSupplies()
+    elseif cmd == "buysupplies" or cmd == "buypicked" then   -- 2.9.0: both only ever buy for picked crafts
+        ns.BuySupplies()
     elseif cmd == "postall" then
         ns.PostAll()
     elseif cmd == "postmarginal" then

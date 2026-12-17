@@ -1,4 +1,8 @@
--- TwizAH: Supplies - "Buy All Supplies" for the Craft tab.
+-- TwizAH: Supplies - "Buy Supplies" on the Craft tab: buys only what the crafts you picked are missing.
+-- 2.9.0: click Craft rows to pick them; Buy Supplies buys only what the picked crafts are missing.
+-- There is no "buy everything" any more (too easy to spend a fortune): every buy - AH or the merchant
+-- window - is for the crafts you picked. Supplies for all profitable crafts are still protected from
+-- auto-vendoring.
 -- Totals what every profitable craft needs (Craft from bags + Buy & craft),
 -- subtracts what you already have (bags + bank), and buys the rest:
 --   AH-cheapest reagents: from the Craft tab button (price quote, then confirm)
@@ -25,17 +29,44 @@ local function Source(id)
     return "AH", ah
 end
 
+-- picked crafts (saved): key = product item + recipe
+function ns.CraftKey(c)
+    return tostring(c.r.out) .. ":" .. tostring(c.r.spell or c.r.name or "")
+end
+function ns.CraftPicks()
+    ns.db.craftPicked = ns.db.craftPicked or {}
+    return ns.db.craftPicked
+end
+function ns.IsCraftPicked(c) return ns.CraftPicks()[ns.CraftKey(c)] and true or false end
+function ns.ToggleCraftPick(c)
+    local k, picks = ns.CraftKey(c), ns.CraftPicks()
+    picks[k] = (not picks[k]) or nil
+    ns.UI.Refresh()
+end
+function ns.ClearCraftPicks() ns.db.craftPicked = {}; ns.UI.Refresh() end
+function ns.CraftPickCount()
+    local n = 0
+    local ok, rows = pcall(ns.CraftList)
+    for _, c in ipairs(ok and rows or {}) do if ns.IsCraftPicked(c) then n = n + 1 end end
+    return n
+end
+
+-- mode: nil/"all" = every profitable craft; "picked" = only the crafts you picked (any verdict)
 -- { { itemID, need, have, toBuy, unit, total, source, vendor, for = { "3x Bolt of Linen", ... } } }
-function ns.SupplyNeeds()
+function ns.SupplyNeeds(mode)
     local need, uses = {}, {}
     local ok, rows = pcall(ns.CraftList)
     for _, c in ipairs(ok and rows or {}) do
-        if c.verdict == "CRAFT" or c.verdict == "FLIP" then
+        local take
+        if mode == "picked" then take = ns.IsCraftPicked(c)
+        else take = c.verdict == "CRAFT" or c.verdict == "FLIP" end
+        if take then
+            local times = (c.n and c.n > 0) and c.n or 1
             for _, g in ipairs(c.r.reagents) do
-                local n = g.qty * c.n
+                local n = g.qty * times
                 need[g.id] = (need[g.id] or 0) + n
                 uses[g.id] = uses[g.id] or {}
-                table.insert(uses[g.id], ("%dx %s"):format(c.n, C_Item.GetItemInfo(c.r.out) or c.r.name or "recipe"))
+                table.insert(uses[g.id], ("%dx %s"):format(times, C_Item.GetItemInfo(c.r.out) or c.r.name or "recipe"))
             end
         end
     end
@@ -51,9 +82,9 @@ function ns.SupplyNeeds()
     return list
 end
 
-function ns.SupplySummary()
+function ns.SupplySummary(mode)
     local ah, ahCost, vend, vendCost = 0, 0, 0, 0
-    for _, e in ipairs(ns.SupplyNeeds()) do
+    for _, e in ipairs(ns.SupplyNeeds(mode)) do
         if e.toBuy > 0 then
             if e.source == "AH" then ah = ah + 1; ahCost = ahCost + (e.total or 0)
             else vend = vend + 1; vendCost = vendCost + (e.total or 0) end
@@ -68,28 +99,39 @@ end
 ns.buy = nil -- { itemID, qty, stage = "quote" | "ready" | "buying", unit, total, expensive }
 local skipped = {}
 
-local function NextToBuy()
-    for _, e in ipairs(ns.SupplyNeeds()) do
+local function NextToBuy(mode)
+    for _, e in ipairs(ns.SupplyNeeds(mode)) do
         if e.toBuy > 0 and e.source == "AH" and not skipped[e.itemID] then return e end
     end
 end
 
 function ns.BuyButtonText()
+    local mode = "picked"
     local b = ns.buy
-    if b and (b.stage == "quote" or b.stage == "buying") then return "Working..." end
-    if b and b.stage == "ready" then
-        return ("%sConfirm %dx %s: %s|r"):format(b.expensive and "|cffff6060" or "",
-            b.qty, C_Item.GetItemInfo(b.itemID) or "item", ns.Money(b.total))
+    if b and b.supplyMode == mode then
+        if b.stage == "quote" or b.stage == "buying" then return "Working..." end
+        if b.stage == "ready" then
+            return ("%sConfirm %dx %s: %s|r"):format(b.expensive and "|cffff6060" or "",
+                b.qty, C_Item.GetItemInfo(b.itemID) or "item", ns.Money(b.total))
+        end
     end
+    if mode == "picked" and ns.CraftPickCount() == 0 then return "Buy Supplies (pick crafts)" end
     local n = 0
-    for _, e in ipairs(ns.SupplyNeeds()) do
+    for _, e in ipairs(ns.SupplyNeeds(mode)) do
         if e.toBuy > 0 and e.source == "AH" and not skipped[e.itemID] then n = n + 1 end
     end
-    return ("Buy All Supplies (%d)"):format(n)
+    return ("Buy Supplies (%d)"):format(n)
 end
 
+function ns.BuySupplies() return ns.BuyAllSupplies() end
+
 function ns.BuyAllSupplies()
+    local mode = "picked"   -- 2.9.0: always only the crafts you picked
     if not ns.ahOpen then ns.Print("Open the Auction House first. Vendor-sold supplies get a button on the merchant window."); return end
+    if mode == "picked" and ns.CraftPickCount() == 0 then
+        ns.Print("Pick the crafts you want first: click their rows on the Craft tab (a check mark shows). Then Buy Supplies buys only what those need.")
+        return
+    end
     local b = ns.buy
     if b and (b.stage == "quote" or b.stage == "buying") then return end
     if b and b.stage == "ready" then
@@ -101,13 +143,14 @@ function ns.BuyAllSupplies()
         end
         ns.UI.Refresh(); return
     end
-    local e = NextToBuy()
+    local e = NextToBuy(mode)
     if not e then
-        local _, _, vend = ns.SupplySummary()
-        ns.Print("All AH supplies bought." .. (vend > 0 and (" %d more are cheaper from a vendor - open a merchant."):format(vend) or ""))
+        local _, _, vend = ns.SupplySummary(mode)
+        ns.Print("All AH supplies for your picked crafts bought."
+            .. (vend > 0 and (" %d more are cheaper from a vendor - open a merchant."):format(vend) or ""))
         ns.UI.Refresh(); return
     end
-    ns.buy = { itemID = e.itemID, qty = e.toBuy, stage = "quote", at = GetTime() }
+    ns.buy = { itemID = e.itemID, qty = e.toBuy, stage = "quote", at = GetTime(), supplyMode = mode }
     C_AuctionHouse.StartCommoditiesPurchase(e.itemID, e.toBuy)
     C_Timer.After(5, function()
         local cur = ns.buy
@@ -138,7 +181,9 @@ end
 
 local function VendorWanted()
     local wanted = {}
-    for _, e in ipairs(ns.SupplyNeeds()) do
+    -- your picked crafts if you've picked any, otherwise everything profitable
+    if ns.CraftPickCount() == 0 then return wanted end
+    for _, e in ipairs(ns.SupplyNeeds("picked")) do
         if e.toBuy > 0 then wanted[e.itemID] = e.toBuy end -- buy here whenever this merchant has it
     end
     return wanted
