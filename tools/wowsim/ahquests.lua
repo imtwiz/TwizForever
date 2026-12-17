@@ -60,5 +60,26 @@ ns.BuyQuestItem(wolf); SIM.Advance(1)
 -- pole: one click buys the cheapest auction
 ns.BuyQuestItem(pole)
 assert(SIM.bids and SIM.bids[1].id == 9001 and SIM.bids[1].amount == 50 * S_, "placed buyout on cheapest pole")
+SIM.Fire("AUCTION_HOUSE_PURCHASE_COMPLETED", 9001); SIM.Advance(2)
+-- 2.8.1: bought things leave the list (they're in the mailbox, the quest log doesn't count them yet)
+local function names() local t = {} for _, e in ipairs(ns.BuildQuestNeeds()) do t[e.name] = e end return t end
+local now = names()
+L(("after buying: linen %s, wolf %s, pole %s"):format(tostring(now["Linen Cloth"] and now["Linen Cloth"].need),
+  tostring(now["Tough Wolf Meat"] and now["Tough Wolf Meat"].need), tostring(now["Fishing Pole"] and now["Fishing Pole"].need)))
+assert(not now["Linen Cloth"], "linen bought: off the list")
+assert(not now["Fishing Pole"], "pole bought: off the list")
+assert(now["Tough Wolf Meat"] and now["Tough Wolf Meat"].need == 5 and now["Tough Wolf Meat"].inMail == 3, "wolf: 3 bought, 5 still needed")
+assert(ns.extraTabs.QUESTS.summary():find("16 bought and waiting"), "summary mentions the mailbox: " .. ns.extraTabs.QUESTS.summary())
+-- survives a reload (saved per character)
+assert(ns.QuestBought()[2589].qty == 12, "remembered")
+-- you take the mail: quest log counts the linen; the note clears, nothing comes back
+SIM.quests[1].objectives[1].numFulfilled = 10; SIM.quests[1].objectives[1].text = "Linen Cloth: 10/10"; SIM.quests[1].objectives[1].finished = true
+SIM.quests[5].objectives[1].numFulfilled = 5; SIM.quests[5].objectives[1].text = "Linen Cloth: 5/5"; SIM.quests[5].objectives[1].finished = true
+now = names()
+assert(not now["Linen Cloth"] and not ns.QuestBought()[2589], "linen arrived: note cleared")
+-- only part of it collected so far: still not shown as needed
+SIM.quests[2].objectives[2].numFulfilled = 2; SIM.quests[2].objectives[2].text = "Tough Wolf Meat: 2/8"
+now = names()
+assert(now["Tough Wolf Meat"].need == 5 and now["Tough Wolf Meat"].inMail == 1, "2 of 3 arrived: 1 still in the mail, need 5")
 SlashCmdList.DEPOSITWISE("quests"); SIM.Advance(5)
 L("ok")

@@ -4,11 +4,17 @@
 -- item (from Questie's quest data when it's there, else by name), and looks each one up on the AH:
 -- how many are listed, the cheapest real price, and what buying exactly what you still need costs.
 -- Quest-only items (bound when picked up) never show up on the AH, so those are left out.
+-- 2.8.1: what you buy goes to your mailbox, so the quest log doesn't count it yet. TwizAH remembers each
+-- purchase (per character, survives /reload) and takes it off what you still need; a row you've
+-- bought enough of leaves the list. Once you take the mail, the quest log counts it and the note clears.
 -- Quests tab: click a row to buy what you need (commodities: click for a price, click again to
 -- confirm; single auctions: one click buys the cheapest one - the game needs a click per purchase).
 local ADDON, ns = ...
 
 local needs = {}        -- list shown in the tab
+local inMail = 0        -- items bought for quests and not collected yet (for the summary)
+local pendingBuy        -- { itemID, qty } waiting for the game to confirm a commodity purchase
+local pendingBids = {}  -- auctionID -> { itemID, qty }
 local byItem = {}       -- itemID -> need
 local lastBuilt = 0
 local looking = 0
@@ -102,11 +108,12 @@ function ns.BuildQuestNeeds()
                             if not e then
                                 -- keep the same entry across rebuilds so a lookup in flight lands on it
                                 e = old[key] or { itemID = id, name = name }
-                                e.need, e.quests = 0, {}
+                                e.need, e.have, e.quests = 0, 0, {}
                                 byItem[key] = e
                                 needs[#needs + 1] = e
                             end
                             e.need = e.need + (req - got)
+                            e.have = e.have + got
                             e.quests[#e.quests + 1] = info.title
                             if id and not e.name then e.name = C_Item.GetItemInfo(id) or name end
                         end
@@ -115,6 +122,28 @@ function ns.BuildQuestNeeds()
             end
         end
     end
+    -- take off what you've already bought (waiting in the mailbox); drop rows that are covered
+    local bought = ns.QuestBought()
+    local keep = {}
+    inMail = 0
+    for _, e in ipairs(needs) do
+        local b = e.itemID and bought[e.itemID]
+        e.inMail = 0
+        if b then
+            local arrived = math.max(0, (e.have or 0) - (b.base or 0))   -- taken from the mail since
+            local waiting = math.max(0, b.qty - arrived)
+            if waiting == 0 or time() - (b.t or 0) > 30 * 86400 then bought[e.itemID] = nil
+            else
+                e.inMail = math.min(waiting, e.need)
+                inMail = inMail + e.inMail
+                e.need = e.need - e.inMail
+            end
+        end
+        if e.need > 0 then keep[#keep + 1] = e end
+    end
+    -- purchases for quests you no longer have
+    for id in pairs(bought) do if not byItem[id] then bought[id] = nil end end
+    needs = keep
     for _, e in ipairs(needs) do ns.QuestPrice(e) end
     lastBuilt = GetTime()
     return needs
@@ -191,6 +220,27 @@ end
 ------------------------------------------------------------------------
 -- buying
 ------------------------------------------------------------------------
+-- [itemID] = { qty = bought, base = how many the quest log counted when you bought, t = when }
+function ns.QuestBought()
+    if not ns.db then return {} end
+    ns.db.questBought = ns.db.questBought or {}
+    local who = (UnitName("player") or "?") .. "-" .. (GetRealmName and GetRealmName() or "")
+    ns.db.questBought[who] = ns.db.questBought[who] or {}
+    return ns.db.questBought[who]
+end
+
+local function Bought(itemID, qty)
+    if not itemID or not qty or qty <= 0 then return end
+    local list = ns.QuestBought()
+    local e = byItem[itemID]
+    local b = list[itemID]
+    if b then b.qty = b.qty + qty; b.t = time()
+    else list[itemID] = { qty = qty, base = e and e.have or 0, t = time() } end
+    lastBuilt = 0
+    ns.Print(("Bought %dx %s for your quests - it's in your mailbox. Taken off the Quests list."):format(qty, (e and e.name) or "item"))
+    if ns.UI and ns.UI.Refresh then ns.UI.Refresh() end
+end
+ns.QuestBoughtRecord = Bought
 function ns.BuyQuestItem(e)
     if not ns.ahOpen then ns.Print("Open the Auction House first."); return end
     if not e.itemID then ns.Print("Couldn't tell which item \"" .. (e.name or "?") .. "\" is - search for it by name on the AH."); return end
@@ -201,6 +251,7 @@ function ns.BuyQuestItem(e)
             ns.Print("Not enough gold for that."); pcall(C_AuctionHouse.CancelCommoditiesPurchase); ns.buy = nil
         else
             b.stage = "buying"
+            pendingBuy = { itemID = b.itemID, qty = b.qty }
             C_AuctionHouse.ConfirmCommoditiesPurchase(b.itemID, b.qty)
         end
         ns.UI.Refresh(); return
@@ -217,6 +268,7 @@ function ns.BuyQuestItem(e)
             if not r.own and r.auctionID then
                 local price = r.buyout or (r.unit * (r.qty or 1))
                 if price > GetMoney() then ns.Print("Not enough gold for that."); return end
+                pendingBids[r.auctionID] = { itemID = e.itemID, qty = r.qty or 1 }
                 C_AuctionHouse.PlaceBid(r.auctionID, price)
                 ns.Print(("Buying %dx %s for %s."):format(r.qty or 1, e.name or "item", ns.Money(price)))
                 e.status = nil
@@ -284,6 +336,7 @@ table.insert(ns.UI_RegisterLater, function(UI)
             GameTooltip:AddLine(" ")
             for _, q in ipairs(e.quests) do GameTooltip:AddLine("Quest: " .. q, 1, 0.82, 0) end
             GameTooltip:AddDoubleLine("You still need", e.need, 1, 1, 1, 1, 1, 1)
+            if (e.inMail or 0) > 0 then GameTooltip:AddDoubleLine("Already bought (in your mailbox)", e.inMail, 0.6, 1, 0.6, 0.6, 1, 0.6) end
             if (e.avail or 0) > 0 then
                 GameTooltip:AddDoubleLine("Listed on the AH", e.avail, 1, 1, 1, 1, 1, 1)
                 GameTooltip:AddDoubleLine(("Buying %d costs"):format(e.got or 0), ns.Money(e.cost), 1, 1, 1)
@@ -300,7 +353,10 @@ table.insert(ns.UI_RegisterLater, function(UI)
         onClick = function(e) ns.BuyQuestItem(e) end,
         summary = function()
             local list = ns.QuestBuyList()
-            if #list == 0 then return "None of your quests need items that can be bought on the AH." end
+            if #list == 0 then
+                return inMail > 0 and ("Everything's bought - %d item%s waiting in your mailbox."):format(inMail, inMail == 1 and "" or "s")
+                    or "None of your quests need items that can be bought on the AH."
+            end
             local buyable, total, short = 0, 0, 0
             for _, e in ipairs(list) do
                 if e.cost then buyable = buyable + 1; total = total + e.cost end
@@ -309,6 +365,7 @@ table.insert(ns.UI_RegisterLater, function(UI)
             local t = ("%d quest item%s you still need. %d on the AH: %s for everything listed."):format(
                 #list, #list == 1 and "" or "s", buyable, ns.Money(total))
             if short > 0 then t = t .. (" %d not fully stocked."):format(short) end
+            if inMail > 0 then t = t .. (" %d bought and waiting in your mailbox."):format(inMail) end
             if looking > 0 then t = t .. " Looking up..." end
             if not ns.ahOpen then t = t .. " Open the AH for live prices." end
             return t
@@ -322,11 +379,12 @@ table.insert(ns.UI_RegisterLater, function(UI)
 end)
 
 local ev = CreateFrame("Frame")
-for _, e in ipairs({ "AUCTION_HOUSE_SHOW", "QUEST_LOG_UPDATE", "AUCTION_HOUSE_PURCHASE_COMPLETED", "COMMODITY_PURCHASE_SUCCEEDED" }) do
+for _, e in ipairs({ "AUCTION_HOUSE_SHOW", "QUEST_LOG_UPDATE", "AUCTION_HOUSE_PURCHASE_COMPLETED", "COMMODITY_PURCHASE_SUCCEEDED",
+    "COMMODITY_PURCHASE_FAILED", "AUCTION_HOUSE_PURCHASE_FAILED" }) do
     pcall(ev.RegisterEvent, ev, e)
 end
 local told = false
-ev:SetScript("OnEvent", function(_, event)
+ev:SetScript("OnEvent", function(_, event, a1)
     if event == "AUCTION_HOUSE_SHOW" then
         -- a moment after opening, so the bag research goes first
         C_Timer.After(2, function()
@@ -345,7 +403,16 @@ ev:SetScript("OnEvent", function(_, event)
         end)
     elseif event == "QUEST_LOG_UPDATE" then
         lastBuilt = 0
+    elseif event == "COMMODITY_PURCHASE_FAILED" then
+        pendingBuy = nil
+    elseif event == "AUCTION_HOUSE_PURCHASE_FAILED" then
+        if a1 then pendingBids[a1] = nil end
     elseif event == "AUCTION_HOUSE_PURCHASE_COMPLETED" or event == "COMMODITY_PURCHASE_SUCCEEDED" then
+        if event == "COMMODITY_PURCHASE_SUCCEEDED" and pendingBuy then
+            Bought(pendingBuy.itemID, pendingBuy.qty); pendingBuy = nil
+        elseif event == "AUCTION_HOUSE_PURCHASE_COMPLETED" and a1 and pendingBids[a1] then
+            Bought(pendingBids[a1].itemID, pendingBids[a1].qty); pendingBids[a1] = nil
+        end
         -- bought something: fresh counts and prices once the bags and quest log catch up
         C_Timer.After(1, function() if ns.ahOpen and needs[1] then ns.RefreshQuestPrices(true) end end)
     end
