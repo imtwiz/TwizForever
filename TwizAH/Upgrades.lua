@@ -131,23 +131,22 @@ local function SlotTile(parent, info)
     t.top = ns.Skin.Text(t, "small"); t.top:SetPoint("TOPLEFT", t.up, "TOPRIGHT", 6, 1); t.top:SetPoint("RIGHT", -4, 0)
     t.bottom = ns.Skin.Text(t, "faint"); t.bottom:SetPoint("BOTTOMLEFT", t.up, "BOTTOMRIGHT", 6, -1); t.bottom:SetPoint("RIGHT", -4, 0)
     t.hl = t:CreateTexture(nil, "BACKGROUND", nil, 1); t.hl:SetAllPoints(); t.hl:SetColorTexture(0.94, 0.77, 0.36, 0.12); t.hl:Hide()
-    t:SetScript("OnClick", function(self) picked = self.slotID; ns.UI.Refresh() end)
+    t:SetScript("OnClick", function(self)
+        if picked == self.slotID and self.best then ns.OpenUpgrade(self.best, self.slotID); return end
+        picked = self.slotID; ns.UI.Refresh()
+    end)
+    -- 2.16.0: hover shows the details inside TwizAH (right panel), not a pop-up
     t:SetScript("OnEnter", function(self)
-        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         local best = self.best
         if best and best.link then
-            GameTooltip:SetHyperlink(best.link)
-            GameTooltip:AddLine(" ")
-            GameTooltip:AddLine(("Best upgrade for your %s: +%d%% for %s."):format(self.label:lower(), math.floor((best.pct or 0) + 0.5), Money(best.price)), 0.4, 1, 0.4, true)
-            if self.count and self.count > 1 then GameTooltip:AddLine(("%d options - click to see them all."):format(self.count), 0.7, 0.7, 0.7) end
+            ns.UpgradePreview(best, ("Best for your %s: |cff8fe08f+%d%%|r for %s%s"):format(self.label:lower(),
+                math.floor((best.pct or 0) + 0.5), Money(best.price), (self.count or 0) > 1 and ("  |cff7c838d(%d options)|r"):format(self.count) or ""), self.slotID)
         else
-            if GetInventoryItemLink("player", self.slotID) then GameTooltip:SetInventoryItem("player", self.slotID)
-            else GameTooltip:SetText(self.label) end
-            GameTooltip:AddLine("No cheaper upgrade on the AH for this slot right now.", 0.7, 0.7, 0.7, true)
+            local link = GetInventoryItemLink("player", self.slotID)
+            ns.UpgradePreview(link and { link = link } or nil, "No cheaper upgrade on the AH for this slot right now.", self.slotID)
         end
-        GameTooltip:Show()
     end)
-    t:SetScript("OnLeave", GameTooltip_Hide)
+    t:SetScript("OnLeave", function() ns.UpgradePreview(nil) end)
     return t
 end
 
@@ -181,23 +180,18 @@ local function DetailLine(parent)
     l.price = ns.Skin.Text(l, "small"); l.price:SetPoint("RIGHT", -28, 0); l.price:SetJustifyH("RIGHT")
     l.lvl = ns.Skin.Text(l, "faint"); l.lvl:SetPoint("RIGHT", -2, 0); l.lvl:SetJustifyH("RIGHT")
     l.hl = l:CreateTexture(nil, "HIGHLIGHT"); l.hl:SetAllPoints(); l.hl:SetColorTexture(1, 1, 1, 0.06)
+    -- 2.16.0: hover previews in the panel; click opens the item page inside TwizAH
     l:SetScript("OnEnter", function(self)
         if not self.data then return end
-        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        if self.data.link then GameTooltip:SetHyperlink(self.data.link) end
-        if self.data.other then GameTooltip:AddLine("Weapon pair with " .. self.data.other .. ".", 1, 1, 1, true) end
-        GameTooltip:AddLine("Click to find it on the AH.", 0.6, 0.6, 0.6)
-        GameTooltip:Show()
+        ns.UpgradePreview(self.data, ("|cff8fe08f+%d%%|r for %s%s"):format(math.floor((self.data.pct or 0) + 0.5), Money(self.data.price),
+            self.data.other and ("  |cff9aa1abpair with " .. self.data.other .. "|r") or ""), picked)
     end)
-    l:SetScript("OnLeave", GameTooltip_Hide)
-    l:SetScript("OnClick", function(self)
-        if not self.data then return end
-        if not ns.ahOpen then ns.Print("Open the Auction House first."); return end
-        ns.SearchAHFor({ name = self.data.name or (self.data.link and C_Item.GetItemInfo(self.data.link)) })
-    end)
+    l:SetScript("OnLeave", function() ns.UpgradePreview(nil) end)
+    l:SetScript("OnClick", function(self) if self.data then ns.OpenUpgrade(self.data, picked) end end)
     return l
 end
 
+local BuildPreview   -- defined below
 local DETAIL_LINES = 11
 local STRIP = 30   -- 2.13.0: spec + level pickers above the slots
 
@@ -327,9 +321,66 @@ local function BuildPanel(parent)
         d.lines[i] = l
     end
     d.empty = ns.Skin.Text(d, "faint"); d.empty:SetPoint("TOPLEFT", 10, -50); d.empty:SetPoint("RIGHT", -10, 0); d.empty:SetWordWrap(true)
+    d.preview = BuildPreview(d)
     panel.detail = d
     panel:Hide()
     return { panel }
+end
+
+-- 2.16.0: the right panel shows a hovered item's details (instead of a pop-up tooltip)
+local PREVIEW_LINES = 15
+BuildPreview = function(d)
+    local p = CreateFrame("Frame", nil, d)
+    p:SetPoint("TOPLEFT", 10, -10); p:SetPoint("BOTTOMRIGHT", -10, 10)
+    p.icon = p:CreateTexture(nil, "ARTWORK"); p.icon:SetSize(28, 28); p.icon:SetPoint("TOPLEFT")
+    p.q = ns.Skin.QualityBorder(p, p.icon, 2)
+    p.name = ns.Skin.Text(p, "title"); p.name:SetPoint("TOPLEFT", p.icon, "TOPRIGHT", 8, 0); p.name:SetPoint("RIGHT")
+    p.note = ns.Skin.Text(p, "small"); p.note:SetPoint("TOPLEFT", p.name, "BOTTOMLEFT", 0, -3); p.note:SetPoint("RIGHT")
+    p.lines = {}
+    for i = 1, PREVIEW_LINES do
+        local l = ns.Skin.Text(p, "small"); l:SetPoint("TOPLEFT", 0, -38 - (i - 1) * 14); l:SetPoint("RIGHT"); l:SetJustifyH("LEFT")
+        local r = ns.Skin.Text(p, "small"); r:SetPoint("TOP", l, "TOP"); r:SetPoint("RIGHT"); r:SetJustifyH("RIGHT")
+        p.lines[i] = { l = l, r = r }
+    end
+    p.hint = ns.Skin.Text(p, "faint"); p.hint:SetPoint("BOTTOMLEFT"); p.hint:SetText("Click to see listings and buy")
+    p:Hide()
+    return p
+end
+
+function ns.UpgradePreview(u, note, slotID)
+    if not panel then return end
+    local d = panel.detail
+    local p = d.preview
+    if not u or not u.link then
+        p:Hide()
+        d.title:Show(); d.wearing:Show()
+        for _, l in ipairs(d.lines) do if l.data then l:Show() end end
+        if note and not u then d.title:SetText(note) end
+        return
+    end
+    d.title:Hide(); d.wearing:Hide(); d.empty:Hide()
+    for _, l in ipairs(d.lines) do l:Hide() end
+    local _, _, _, _, _, _, _, _, _, icon = C_Item.GetItemInfo(u.link)
+    p.icon:SetTexture(u.icon or icon or 134400)
+    p.q:SetQuality(ns.Skin.QualityOf(u.link))
+    p.name:SetText(u.link)
+    p.note:SetText(note or "")
+    local lines = ns.ItemInfoLines(u.link)
+    for i, w in ipairs(p.lines) do
+        local l = lines[i + 1]
+        w.l:SetText(l and l.left or ""); w.r:SetText(l and l.right or "")
+    end
+    p.hint:SetShown(u.price ~= nil)
+    p:Show()
+end
+
+-- the item page for an upgrade (listings + Buy, inside TwizAH)
+function ns.OpenUpgrade(u, slotID)
+    local wearing = slotID and GetInventoryItemLink("player", slotID)
+    ns.OpenItemPage({ link = u.link, icon = u.icon, commodity = false,
+        note = ("|cff8fe08f+%d%% better|r%s  ·  %s"):format(math.floor((u.pct or 0) + 0.5),
+            u.other and (" with " .. u.other) or "", ns.Money(u.price)),
+        wearing = wearing })
 end
 
 local SLOT_NAME = {}
@@ -412,6 +463,7 @@ table.insert(ns.UI_RegisterLater, function(UI)
             c[5]:SetText(lvl and ((lvl > me and "|cffffb040" or "") .. lvl .. (lvl > me and "|r" or "")) or "")
             row.sel:Hide()
         end,
+        noTooltip = true,   -- 2.16.0: no pop-ups on this tab; click for the item page
         tooltip = function(d)
             if d.link then GameTooltip:SetHyperlink(d.link) end
             GameTooltip:AddLine(" ")
@@ -422,10 +474,7 @@ table.insert(ns.UI_RegisterLater, function(UI)
             end
             GameTooltip:AddLine("Click to find it on the AH.", 0.6, 0.6, 0.6)
         end,
-        onClick = function(d)
-            if not ns.ahOpen then ns.Print("Open the Auction House first."); return end
-            ns.SearchAHFor({ name = d.name or (d.link and C_Item.GetItemInfo(d.link)) })
-        end,
+        onClick = function(d) ns.OpenUpgrade(d, nil) end,
         summary = function()
             if not Loaded() then
                 if Installed() then return "Cheap Upgrades is turned off for this character. Click Turn On (it reloads your UI)." end

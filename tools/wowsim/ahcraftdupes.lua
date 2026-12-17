@@ -43,7 +43,7 @@ local function firstName() local l = ns.UI.ListForTest and ns.UI.ListForTest("CR
 ns.UI.SortCraftBy(1)                      -- Make: A-Z
 assert(ns.S.craftSort.key == "item" and not ns.S.craftSort.desc, "item A-Z")
 local f = TwizAHFrame
-assert(f.headers[1]:GetText():find("Make %^"), "arrow on the sorted title: " .. tostring(f.headers[1]:GetText()))
+assert(f.headers[1]:GetText():find("MAKE %^"), "arrow on the sorted title: " .. tostring(f.headers[1]:GetText()))
 assert(f.headerBtns[1]:IsShown(), "title clickable on Craft")
 ns.UI.SortCraftBy(1); assert(ns.S.craftSort.desc, "click again: Z-A")
 ns.UI.SortCraftBy(7); assert(ns.S.craftSort.key == "diff" and ns.S.craftSort.desc, "gain: biggest first")

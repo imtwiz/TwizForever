@@ -33,11 +33,13 @@ local rows = ns.UpgradeRows()
 assert(#rows == 2 and rows[1].slot == "Chest" and rows[2].slot == "Weapons" and rows[2].other == "Dagger", "rows")
 s = tab.summary(); L("on: " .. s); assert(s:find("2 cheap upgrades for Feral %(cat%)") and s:find("25g"), "summary")
 assert(tab.buttons[3].label() == "Cheap Upgrades window")
--- click: searches the AH for it
+-- click: the item page inside TwizAH (2.16.0 - no jump to the game's window)
 local searched
 ns.SearchAHFor = function(d) searched = d.name end
 AuctionHouseFrame.__shown = true; SIM.Fire("AUCTION_HOUSE_SHOW"); SIM.Advance(3)
-tab.onClick(rows[1]); assert(searched == "Wild Leather Vest", "searched")
+tab.onClick(rows[1]); SIM.Advance(1)
+assert(ns.ItemPageShown() and not searched, "item page, not the game's search")
+ns.CloseItemPage()
 -- the tab draws
 ns.UI.Show(); ns.UI.SetTab("UPGRADES"); ns.UI.Refresh()
 SlashCmdList.DEPOSITWISE("upgrades")

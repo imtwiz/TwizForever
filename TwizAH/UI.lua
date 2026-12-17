@@ -3,10 +3,10 @@ local ADDON, ns = ...
 local UI = {}
 ns.UI = UI
 
-local ROWS, ROW_H = 40, 22   -- rows built; how many show depends on the window height
+local ROWS, ROW_H = 40, 24   -- rows built; how many show depends on the window height (2.16.0: roomier)
 local visible = 16
 local WIDTH, HEIGHT = 720, 548   -- 2.15.0: +28 for the tab row
-local frame, rows, offset, tab, selected = nil, {}, 0, "BAGS", nil
+local frame, rows, offset, tab, selected = nil, {}, 0, "SEARCH", nil
 local BuildHeader   -- defined further down; the Craft sort needs it
 local RowItem
 
@@ -76,6 +76,7 @@ local CRAFT_COLS = {
 }
 
 local TABS = {
+    { key = "SEARCH",  label = "Search" },
     { key = "BRIEF",   label = "Briefing" },
     { key = "BAGS",    label = "My Bags" },
     { key = "DEALS",   label = "Deals" },
@@ -88,8 +89,9 @@ local TABS = {
     { key = "QUESTS",  label = "Quests" },
     { key = "UPGRADES", label = "Upgrades" },
 }
-local MAIN_TABS = { "BRIEF", "BAGS", "DEALS", "MOVERS", "RECIPES", "QUESTS", "AUCTIONS" }
-local MORE_TABS = { "UPGRADES", "SMELT", "CRAFT", "SESSION" }
+-- 2.16.0: Search first, Briefing last
+local MAIN_TABS = { "SEARCH", "BAGS", "DEALS", "MOVERS", "RECIPES", "QUESTS", "AUCTIONS" }
+local MORE_TABS = { "UPGRADES", "SMELT", "CRAFT", "SESSION", "BRIEF" }
 local function TabLabel(key)
     for _, t in ipairs(TABS) do if t.key == key then return t.label end end
     return key
@@ -281,7 +283,8 @@ BuildHeader = function()
     local cols = ColsFor(tab)
     local sum = 0
     for _, c in ipairs(cols) do sum = sum + c.w end
-    local k = (sum > 0) and math.max(0.5, (frame:GetWidth() - 36) / sum) or 1
+    local def = ns.extraTabs[tab]
+    local k = (sum > 0) and math.max(0.5, (frame:GetWidth() - 36 - (def and def.listLeft or 0)) / sum) or 1
     local x = 0
     for i = 1, 9 do
         local h = frame.headers[i]
@@ -293,7 +296,7 @@ BuildHeader = function()
             h:SetJustifyH(c.j)
             local sort = tab == "CRAFT" and ns.S.craftSort
             local on = sort and sort.key == c.key
-            h:SetText(c.title .. (on and (sort.desc and " v" or " ^") or ""))
+            h:SetText((c.title or ""):upper() .. (on and (sort.desc and " v" or " ^") or ""))
             h:Show()
             x = x + c.w * k
         else
@@ -321,9 +324,21 @@ BuildHeader = function()
     end
 end
 
+-- 2.16.0: compact stat chips instead of sentences: { { "LABEL", value, color? }, ... }
+function UI.Stats(list)
+    local parts = {}
+    for _, c in ipairs(list) do
+        local v = tostring(c[2] or "")
+        if c[3] then v = ns.Skin.Color(c[3], v) end
+        parts[#parts + 1] = ("|cff7c838d%s|r  %s"):format(c[1], v)
+    end
+    return table.concat(parts, "      ")
+end
+
 local function RowTooltip(row)
     local d = row.data
     if not d then return end
+    if ns.extraTabs[tab] and ns.extraTabs[tab].noTooltip then GameTooltip:Hide(); return end
     GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
     if ns.extraTabs[tab] then
         Resolve(d); ShowItemTooltip(d)
@@ -521,7 +536,10 @@ local function CreateRows()
         row.sel:SetAllPoints(); row.sel:SetColorTexture(0.94, 0.77, 0.36, 0.12); row.sel:Hide()
         local line = row:CreateTexture(nil, "BACKGROUND", nil, -1)
         line:SetPoint("BOTTOMLEFT"); line:SetPoint("BOTTOMRIGHT"); line:SetHeight(1)
-        line:SetColorTexture(0.137, 0.153, 0.180, 1)
+        line:SetColorTexture(0.137, 0.153, 0.180, 0.6)
+        -- 2.16.0: soft zebra stripes instead of heavy lines
+        local stripe = row:CreateTexture(nil, "BACKGROUND", nil, -2)
+        stripe:SetAllPoints(); stripe:SetColorTexture(1, 1, 1, (i % 2 == 0) and 0.022 or 0)
         row.icon = row:CreateTexture(nil, "ARTWORK")
         row.icon:SetSize(18, 18); row.icon:SetPoint("LEFT", 2, 0)
         row.qborder = ns.Skin.QualityBorder(row, row.icon)   -- 2.14.0: rarity color around the icon
@@ -560,7 +578,8 @@ end
 local TOP = 28   -- 2.15.0: the tabs have their own row under the title; everything below moves down this much
 local function Layout()
     if not frame then return end
-    local top = ((tab == "DEALS") and 92 or 64) + TOP
+    local xdef = ns.extraTabs[tab]
+    local top = ((tab == "DEALS") and 92 or 64) + TOP + (xdef and xdef.listDown or 0)
     visible = math.max(3, math.min(ROWS, math.floor((frame:GetHeight() - top - 16 - 60) / ROW_H)))
     frame.filterBar:SetWidth(frame:GetWidth() - 24)
     frame.text:SetWidth(frame:GetWidth() - 36)
@@ -570,7 +589,9 @@ end
 local function SetTab(t)
     tab = t; offset = 0
     frame.listTop:ClearAllPoints()
-    frame.listTop:SetPoint("TOPLEFT", 12, (t == "DEALS" and -92 or -64) - TOP)
+    local xdef = ns.extraTabs[t]
+    frame.listTop:SetPoint("TOPLEFT", 12 + (xdef and xdef.listLeft or 0), (t == "DEALS" and -92 or -64) - TOP - (xdef and xdef.listDown or 0))
+    if ns.ItemPageShown and ns.ItemPageShown() then ns.CloseItemPage() end
     frame.filterBar:SetShown(t == "DEALS")
     frame.tabBar:Select(t)
     frame.text:SetShown(TEXT_TABS[t] or false)
@@ -1294,8 +1315,8 @@ RefreshNow = function()
                 n = n + 1; ev = ev + r.bestEV; vend = vend + r.vendorTotal
             end
         end
-        frame.summary:SetText(("Post |cff40ff40%d|r items for an expected %s  (vendor would pay %s, you gain |cff40ff40%s|r)"):format(
-            n, ns.Money(ev), ns.Money(vend), ns.Money(ev - vend)))
+        frame.summary:SetText(UI.Stats({ { "TO POST", n }, { "EXPECTED", ns.Money(ev), "gold" },
+            { "VENDOR", ns.Money(vend) }, { "GAIN", ns.Money(ev - vend), "green" } }))
         if ns.scanning then
             frame.status:SetText(("Researching the AH... %d / %d"):format(ns.scanProgress or 0, #ns.items))
         else
@@ -1324,8 +1345,8 @@ RefreshNow = function()
         if #ns.KnownRecipes() == 0 then
             frame.summary:SetText("No recipes yet - open your profession windows once (TwizCraft and TwizChef record them).")
         else
-            frame.summary:SetText(("From your bags: craft |cff40ff40%d|r recipe%s for |cff40ff40+%s|r.  Buy & craft: |cff40c0ff%d|r for about |cff40c0ff+%s|r.  Picked: |cfff0c45c%d|r (click rows)."):format(
-                craft, craft == 1 and "" or "s", ns.Money(gain), flips, ns.Money(fgain), ns.CraftPickCount()))
+            frame.summary:SetText(UI.Stats({ { "FROM BAGS", ("%d  +%s"):format(craft, ns.Money(gain)), "green" },
+                { "BUY & CRAFT", ("%d  +%s"):format(flips, ns.Money(fgain)), "blue" }, { "PICKED", ns.CraftPickCount(), "gold" } }))
         end
         frame.buySel:SetText(ns.BuyButtonText("picked"))
         frame.cancelBuy:SetEnabled(ns.buy ~= nil)
@@ -1345,8 +1366,8 @@ RefreshNow = function()
         if total == 0 then
             frame.summary:SetText("No ore in your bags, and no ore prices known yet.")
         elseif ns.smeltFromBags then
-            frame.summary:SetText(("Smelt |cff40ff40%d|r ore type%s for |cff40ff40+%s|r; sell %d as ore."):format(
-                smelt, smelt == 1 and "" or "s", ns.Money(gain), sell))
+            frame.summary:SetText(("|cff7c838dSMELT|r  |cff8fe08f%d  +%s|r      |cff7c838dSELL AS ORE|r  %d"):format(
+                smelt, ns.Money(gain), sell))
         else
             frame.summary:SetText("No ore in your bags - showing what 20 of each ore is worth smelted vs sold.")
         end
@@ -1354,14 +1375,21 @@ RefreshNow = function()
     elseif ns.extraTabs[tab] then
         local def = ns.extraTabs[tab]
         local okS, summary, status = pcall(def.summary)
-        frame.summary:SetText(okS and summary or "")
+        local chips = def.stats and select(2, pcall(def.stats))
+        if type(chips) == "table" then
+            local t = UI.Stats(chips)
+            if okS and summary and summary ~= "" then t = t .. "     |cff7c838d" .. summary .. "|r" end
+            frame.summary:SetText(t)
+        else
+            frame.summary:SetText(okS and summary or "")
+        end
         frame.status:SetText(okS and status or "")
         for _, b in ipairs(def.__buttons or {}) do
             if b.def.label then b:SetText(b.def.label()) end
             if b.def.enabled then b:SetEnabled(b.def.enabled()) end
         end
     elseif tab == "MOVERS" then
-        frame.summary:SetText(("%d items moved 10%% or more since the previous day scanned"):format(#(ns.movers or {})))
+        frame.summary:SetText(UI.Stats({ { "MOVED 10%+", #(ns.movers or {}) } }))
         frame.status:SetText(ns.hasTrendData and "Medians from full scans. Run one each day to keep trends fresh."
             or "Needs full scans on two different days.")
     else
@@ -1379,13 +1407,13 @@ RefreshNow = function()
         if ns.dealView == "BIDS" then
             local safe = 0
             for _, d in ipairs(shown) do if d.conf == "SAFE" then safe = safe + 1 end end
-            frame.summary:SetText(("%d extremely low bids (%d safe), about %s profit if you win them all.%s"):format(#shown, safe, ns.Money(st), filterNote))
+            frame.summary:SetText(UI.Stats({ { "LOW BIDS", #shown }, { "SAFE", safe, "green" }, { "PROFIT", ns.Money(st), "gold" } }) .. (filterNote ~= "" and ("     |cff7c838d" .. filterNote .. "|r") or ""))
         else
             if #shown == 0 and #ns.deals > 0 and filterNote ~= "" then
                 frame.summary:SetText(("Nothing matches your filter%s, but there are |cff40ff40%d deals|r (%s) in total - click |cffffd100All|r%s."):format(
                     filterNote, #ns.deals, ns.Money(total), ns.S.quickOnly and " or untick Quick flips" or ""))
             else
-                frame.summary:SetText(("%d profitable buys, about %s expected profit.%s"):format(#shown, ns.Money(st), filterNote))
+                frame.summary:SetText(UI.Stats({ { "DEALS", #shown }, { "PROFIT", ns.Money(st), "gold" } }) .. (filterNote ~= "" and ("     |cff7c838d" .. filterNote .. "|r") or ""))
             end
         end
         local left = ns.FullScanCooldownLeft()

@@ -1046,6 +1046,7 @@ ev:SetScript("OnEvent", function(_, event, arg1)
     if event == "AUCTION_HOUSE_SHOW" then
         ns.ahOpen = true
         ns.UI.Show()
+        if ns.UI.SetTab then ns.UI.SetTab("SEARCH") end   -- 2.16.0: the AH opens on Search
         if ns.S.autoScanBags then C_Timer.After(0.5, ns.StartBagScan) end
         -- keep market data and sell rates learning without having to remember to scan
         if ns.autoScanTicker then ns.autoScanTicker:Cancel() end
