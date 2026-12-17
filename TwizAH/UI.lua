@@ -7,6 +7,7 @@ local ROWS, ROW_H = 40, 22   -- rows built; how many show depends on the window 
 local visible = 16
 local WIDTH, HEIGHT = 720, 520
 local frame, rows, offset, tab, selected = nil, {}, 0, "BAGS", nil
+local BuildHeader   -- defined further down; the Craft sort needs it
 
 local BAG_COLS = {
     { key = "item",    title = "Item",       w = 230, j = "LEFT" },
@@ -125,6 +126,64 @@ local function FilteredDeals()
     return filteredCache
 end
 
+-- Craft tab sorting (2.12.0): click a column title. Text columns start A-Z, numbers biggest first.
+local CRAFT_SORT = {
+    item    = { text = true,  v = function(c) return (C_Item.GetItemInfo(c.r.out) or c.r.name or ""):lower() end },
+    prof    = { text = true,  v = function(c) return (c.r.prof or ""):lower() end },
+    n       = { v = function(c) return (c.n or 0) * (c.r.made or 1) end },
+    mats    = { v = function(c) return c.kind == "FLIP" and -1 or (c.matsValue or 0) end },
+    supply  = { v = function(c) return c.supplies or 0 end },
+    product = { v = function(c) return c.product or 0 end },
+    diff    = { v = function(c) return c.diff or -1e12 end },
+    verdict = { text = true,  v = function(c) return ns.CRAFT_TEXT and (ns.CRAFT_TEXT[c.verdict] or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):lower() or (c.verdict or "") end },
+}
+local function SortedCraft(list)
+    local sort = ns.S.craftSort
+    local how = sort and CRAFT_SORT[sort.key]
+    if not how then return list end
+    local out, key = {}, {}
+    for i, c in ipairs(list) do
+        out[i] = c
+        local ok, v = pcall(how.v, c)
+        key[c] = ok and v or (how.text and "" or 0)
+    end
+    local name = CRAFT_SORT.item.v
+    table.sort(out, function(a, b)
+        local va, vb = key[a], key[b]
+        if va ~= vb then
+            if sort.desc then return va > vb else return va < vb end
+        end
+        return name(a) < name(b)
+    end)
+    return out
+end
+
+function UI.SortCraftBy(i)
+    if tab ~= "CRAFT" then return end
+    local c = CRAFT_COLS[i]
+    if not c or not CRAFT_SORT[c.key] then return end
+    local sort = ns.S.craftSort
+    if sort and sort.key == c.key then
+        sort.desc = not sort.desc
+    else
+        ns.S.craftSort = { key = c.key, desc = not CRAFT_SORT[c.key].text }
+    end
+    offset = 0
+    BuildHeader()
+    UI.Refresh()
+end
+
+function UI.PaintHeaders()
+    if not frame or not frame.headers then return end
+    local sort = tab == "CRAFT" and ns.S.craftSort
+    local cols = ColsFor(tab)
+    for i, h in ipairs(frame.headers) do
+        local c = cols[i]
+        if sort and c and sort.key == c.key then h:SetTextColor(0.94, 0.77, 0.36)
+        else h:SetTextColor(unpack(ns.Skin.C.faint)) end
+    end
+end
+
 local function ListFor(t)
     if t == "BAGS" then return ns.items
     elseif t == "DEALS" then return FilteredDeals()
@@ -134,7 +193,7 @@ local function ListFor(t)
         return ok and list or {}
     elseif t == "CRAFT" then
         local ok, list = pcall(ns.CraftList)
-        return ok and list or {}
+        return ok and SortedCraft(list) or {}
     elseif ns.extraTabs[t] then
         local ok, list = pcall(ns.extraTabs[t].list)
         return ok and list or {}
@@ -217,7 +276,7 @@ local function MakeButton(parent, text, w, onClick, kind)
     return ns.Skin.Button(parent, text, kind or "secondary", w, 24, onClick)
 end
 
-local function BuildHeader()
+BuildHeader = function()
     local cols = ColsFor(tab)
     local sum = 0
     for _, c in ipairs(cols) do sum = sum + c.w end
@@ -231,13 +290,17 @@ local function BuildHeader()
             h:SetPoint("TOPLEFT", frame.listTop, "TOPLEFT", x + 4, 0)
             h:SetWidth(c.w * k - 6)
             h:SetJustifyH(c.j)
-            h:SetText(c.title)
+            local sort = tab == "CRAFT" and ns.S.craftSort
+            local on = sort and sort.key == c.key
+            h:SetText(c.title .. (on and (sort.desc and " v" or " ^") or ""))
             h:Show()
             x = x + c.w * k
         else
             h:Hide()
         end
+        if frame.headerBtns then frame.headerBtns[i]:SetShown(c ~= nil and tab == "CRAFT") end
     end
+    UI.PaintHeaders()
     for _, row in ipairs(rows) do
         x = 0
         for i = 1, 9 do
@@ -599,10 +662,27 @@ local function Create()
     frame.quick:SetScript("OnLeave", GameTooltip_Hide)
 
     frame.headers = {}
+    frame.headerBtns = {}
     for i = 1, 9 do
         local h = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
         h:SetTextColor(unpack(ns.Skin.C.faint))
         frame.headers[i] = h
+        -- 2.12.0: click a Craft column title to sort by it
+        local b = CreateFrame("Button", nil, frame)
+        b:SetPoint("TOPLEFT", h, "TOPLEFT", -2, 3)
+        b:SetPoint("BOTTOMRIGHT", h, "BOTTOMRIGHT", 2, -3)
+        b:SetScript("OnClick", function() UI.SortCraftBy(i) end)
+        b:SetScript("OnEnter", function(self)
+            local c = ColsFor(tab)[i]
+            GameTooltip:SetOwner(self, "ANCHOR_TOP")
+            GameTooltip:SetText("Sort by " .. (c and c.title or "this column"))
+            GameTooltip:AddLine("Click again to reverse.", 0.7, 0.7, 0.7)
+            GameTooltip:Show()
+            h:SetTextColor(1, 1, 1)
+        end)
+        b:SetScript("OnLeave", function() GameTooltip:Hide(); UI.PaintHeaders() end)
+        b:Hide()
+        frame.headerBtns[i] = b
     end
     CreateRows()
 

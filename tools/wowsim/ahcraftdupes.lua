@@ -37,3 +37,15 @@ if tc and tc.Char then tc.Char() end
 L("TwizCraft lines left: " .. (function() local t = {} for k in pairs(CraftRouteDB.chars[key].profs) do t[#t + 1] = tostring(k) end return table.concat(t, ",") end)())
 assert(CraftRouteDB.chars[key].profs[0] == nil and CraftRouteDB.chars[key].profs[185], "blank copy removed")
 L("ok")
+-- 2.12.0: click a Craft column title to sort
+ns.UI.Show(); ns.UI.SetTab("CRAFT"); ns.UI.Refresh(); SIM.Advance(1)
+local function firstName() local l = ns.UI.ListForTest and ns.UI.ListForTest("CRAFT") return l end
+ns.UI.SortCraftBy(1)                      -- Make: A-Z
+assert(ns.S.craftSort.key == "item" and not ns.S.craftSort.desc, "item A-Z")
+local f = TwizAHFrame
+assert(f.headers[1]:GetText():find("Make %^"), "arrow on the sorted title: " .. tostring(f.headers[1]:GetText()))
+assert(f.headerBtns[1]:IsShown(), "title clickable on Craft")
+ns.UI.SortCraftBy(1); assert(ns.S.craftSort.desc, "click again: Z-A")
+ns.UI.SortCraftBy(7); assert(ns.S.craftSort.key == "diff" and ns.S.craftSort.desc, "gain: biggest first")
+ns.UI.SetTab("DEALS"); assert(not f.headerBtns[1]:IsShown(), "only on the Craft tab")
+L("sort ok")
