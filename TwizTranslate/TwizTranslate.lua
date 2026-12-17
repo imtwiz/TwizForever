@@ -156,14 +156,18 @@ function NS.prepareFor(msg, chatType) return prepare(nil, msg, chatType) end
 local hits = { parse = 0, send = 0, csend = 0, bn = 0, club = 0 } -- for /tt debug: which way your client sends chat
 NS.hits = hits
 
+-- 1.4.2: works again on this client: it stopped translating what you type because the chat box no longer
+-- calls ChatEdit_ParseText; it now hooks each chat box's OnPreSendText (see hookBox below).
 -- 1.1.2: translate right in the chat box, after the game has read "/p", "/w name" etc. and just before it
 -- sends. Works however the client sends the line (SendChatMessage, C_ChatInfo.SendChatMessage...).
-local function afterParse(editBox, send)
-    if send ~= 1 or not DB or not DB.enabled or not editBox or not editBox.GetText then return end
+local function preSend(editBox)
+    if not DB or not DB.enabled or not editBox or not editBox.GetText then return end
     hits.parse = hits.parse + 1
     local text = editBox:GetText()
-    if not text or text == "" or text:find("^/") then return end
-    local ct = (editBox.GetAttribute and editBox:GetAttribute("chatType")) or "SAY"
+    if type(text) ~= "string" or (issecretvalue and issecretvalue(text)) then return end
+    if text == "" or text:find("^/") then return end
+    local ct = (editBox.GetChatType and editBox:GetChatType())
+        or (editBox.GetAttribute and editBox:GetAttribute("chatType")) or "SAY"
     local raw = text:match("^!(.+)$")
     if raw then
         asTyped[raw] = now()
@@ -175,6 +179,29 @@ local function afterParse(editBox, send)
     if out and #out > 255 and NS.splitChat then out = NS.splitChat(out, 255)[1] end
     if out and out ~= text then editBox:SetText(out) end
 end
+-- older clients: a global ParseText(editBox, send) - only the Enter call (send = 1) counts
+local function afterParse(editBox, send)
+    if send ~= 1 then return end
+    preSend(editBox)
+end
+
+-- 1.4.2: this client's chat box is a mixin. On Enter it runs self:ParseText(1) (reads "/w name" etc.),
+-- then self:OnPreSendText() - placed there by Blizzard "after ParseText and before GetText" - then sends
+-- whatever is in the box. Hooking OnPreSendText on every chat box translates the line right before it
+-- goes out, the game's own way (say, whispers, party, guild, channels, Battle.net).
+local hookedBoxes = setmetatable({}, { __mode = "k" })
+local function hookBox(eb)
+    if not eb or hookedBoxes[eb] or type(eb) ~= "table" or type(eb.OnPreSendText) ~= "function" then return end
+    hookedBoxes[eb] = true
+    hooksecurefunc(eb, "OnPreSendText", preSend)
+    NS.boxesHooked = (NS.boxesHooked or 0) + 1
+end
+NS.hookBox = hookBox
+local function hookAllBoxes()
+    for n = 1, (NUM_CHAT_WINDOWS or 10) do hookBox(_G["ChatFrame" .. n .. "EditBox"]) end
+    if ChatFrameUtil and ChatFrameUtil.GetActiveWindow then hookBox(ChatFrameUtil.GetActiveWindow()) end
+end
+NS.hookAllBoxes = hookAllBoxes
 
 -- the old SendChatMessage and (newer game clients) C_ChatInfo.SendChatMessage, which the chat box uses
 local function hookedSend(msg, ...)
@@ -497,6 +524,11 @@ f:RegisterEvent("PLAYER_LOGIN")
 f:SetScript("OnEvent", function(self, event, name)
     if event == "PLAYER_LOGIN" then
         if DB and not button then makeButton() end
+        if hooksecurefunc then hookAllBoxes() end
+        if NS.reEnabled and DB then
+            NS.reEnabled = nil
+            Print("translation is back on: what you type goes out in " .. langName(DB.lang) .. ". /tt off to stop, start a line with ! to send it as typed.")
+        end
         -- build the "foreign -> English" word lists a few seconds after login instead of on the first foreign line
         if C_Timer and C_Timer.After then
             for idx, code in ipairs(LANGS) do C_Timer.After(2 + idx, function() pcall(T.buildReverse, code) end) end
@@ -530,6 +562,15 @@ f:SetScript("OnEvent", function(self, event, name)
     if hooksecurefunc then
         if ChatEdit_ParseText then hooksecurefunc("ChatEdit_ParseText", afterParse); NS.hookedParse = "ChatEdit_ParseText" end
         if ChatFrameUtil and ChatFrameUtil.ParseText then hooksecurefunc(ChatFrameUtil, "ParseText", afterParse); NS.hookedParse = (NS.hookedParse or "") .. " ChatFrameUtil.ParseText" end
+        -- 1.4.2: this client - every chat box, plus any box opened later (whisper windows, new tabs)
+        hookAllBoxes()
+        if ChatFrameUtil and ChatFrameUtil.ActivateChat then hooksecurefunc(ChatFrameUtil, "ActivateChat", hookBox) end
+        if NS.boxesHooked then NS.hookedParse = (NS.hookedParse and (NS.hookedParse .. " +") or "") .. " chat box OnPreSendText (" .. NS.boxesHooked .. ")" end
+    end
+    -- 1.4.2: translation was switched off (it went quiet after the 1.4.x client change); turn it back on once
+    if not DB.on142 then
+        DB.on142 = true
+        if DB.enabled == false then DB.enabled = true; NS.reEnabled = true end
     end
     if ChatFrame_AddMessageEventFilter then
         for _, e in ipairs(EVENTS) do ChatFrame_AddMessageEventFilter(e, chatFilter) end
