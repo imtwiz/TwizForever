@@ -111,8 +111,11 @@ function ns.UpgradesBySlot()
     return by
 end
 
+local SLOT_NAME = {}
+for _, g in ipairs({ LEFT_SLOTS, RIGHT_SLOTS, WEAPON_SLOTS }) do for _, s in ipairs(g) do SLOT_NAME[s[1]] = s[2] end end
 local view = "SLOTS"   -- or "LIST"
 local picked = nil     -- inventory slot shown on the right
+local altOff = 0       -- 2.18.0: scroll position of the other-upgrades table
 local panel
 
 local function Money(c) return c and ns.Money(c) or "" end
@@ -133,7 +136,7 @@ local function SlotTile(parent, info)
     t.hl = t:CreateTexture(nil, "BACKGROUND", nil, 1); t.hl:SetAllPoints(); t.hl:SetColorTexture(0.94, 0.77, 0.36, 0.12); t.hl:Hide()
     t:SetScript("OnClick", function(self)
         if picked == self.slotID and self.best then ns.OpenUpgrade(self.best, self.slotID); return end
-        picked = self.slotID; ns.UI.Refresh()
+        picked = self.slotID; altOff = 0; ns.UI.Refresh()
     end)
     -- 2.16.0: hover shows the details inside TwizAH (right panel), not a pop-up
     t:SetScript("OnEnter", function(self)
@@ -142,8 +145,7 @@ local function SlotTile(parent, info)
             ns.UpgradePreview(best, ("Best for your %s: |cff8fe08f+%d%%|r for %s%s"):format(self.label:lower(),
                 math.floor((best.pct or 0) + 0.5), Money(best.price), (self.count or 0) > 1 and ("  |cff7c838d(%d options)|r"):format(self.count) or ""), self.slotID)
         else
-            local link = GetInventoryItemLink("player", self.slotID)
-            ns.UpgradePreview(link and { link = link } or nil, "No cheaper upgrade on the AH for this slot right now.", self.slotID)
+            ns.UpgradeCompare(self.slotID, nil, "No cheaper upgrade on the AH for this slot right now.")
         end
     end)
     t:SetScript("OnLeave", function() ns.UpgradePreview(nil) end)
@@ -172,14 +174,15 @@ end
 
 local function DetailLine(parent)
     local l = CreateFrame("Button", nil, parent)
-    l:SetHeight(22)
+    l:SetHeight(19)
     l.icon = l:CreateTexture(nil, "ARTWORK"); l.icon:SetSize(18, 18); l.icon:SetPoint("LEFT", 2, 0)
     l.q = ns.Skin.QualityBorder(l, l.icon)
     l.name = ns.Skin.Text(l, "small"); l.name:SetPoint("LEFT", l.icon, "RIGHT", 6, 0); l.name:SetPoint("RIGHT", -150, 0)
     l.pct = ns.Skin.Text(l, "small"); l.pct:SetPoint("RIGHT", -100, 0); l.pct:SetJustifyH("RIGHT")
     l.price = ns.Skin.Text(l, "small"); l.price:SetPoint("RIGHT", -28, 0); l.price:SetJustifyH("RIGHT")
     l.lvl = ns.Skin.Text(l, "faint"); l.lvl:SetPoint("RIGHT", -2, 0); l.lvl:SetJustifyH("RIGHT")
-    l.hl = l:CreateTexture(nil, "HIGHLIGHT"); l.hl:SetAllPoints(); l.hl:SetColorTexture(1, 1, 1, 0.06)
+    l.hl = l:CreateTexture(nil, "HIGHLIGHT"); l.hl:SetAllPoints(); l.hl:SetColorTexture(0.94, 0.77, 0.36, 0.09)
+    l.sel = l:CreateTexture(nil, "BACKGROUND"); l.sel:SetAllPoints(); l.sel:SetColorTexture(0.49, 0.77, 1.00, 0.10); l.sel:Hide()
     -- 2.16.0: hover previews in the panel; click opens the item page inside TwizAH
     l:SetScript("OnEnter", function(self)
         if not self.data then return end
@@ -191,8 +194,8 @@ local function DetailLine(parent)
     return l
 end
 
-local BuildPreview   -- defined below
-local DETAIL_LINES = 11
+local BuildCompare, FillPanel   -- defined below
+local ALT_TOP, ALT_LINES, ALT_H = 236, 6, 19   -- 2.18.0: the other-upgrades table under the compare
 local STRIP = 30   -- 2.13.0: spec + level pickers above the slots
 
 -- Cheap Upgrades' specs for your class: { {key, name}, ... }, and the one in use
@@ -290,7 +293,7 @@ local function BuildPanel(parent)
     panel:SetPoint("BOTTOMRIGHT", parent, "BOTTOMRIGHT", -12, 46)
     panel.strip = BuildStrip(panel)
     panel.tiles = {}
-    local W = 196
+    local W = 180
     local function column(slots, x)
         for i, info in ipairs(slots) do
             local t = SlotTile(panel, info)
@@ -307,71 +310,214 @@ local function BuildPanel(parent)
         t:SetPoint("TOPLEFT", (i - 1) * (math.floor((W * 2 + 6 - 12) / 3) + 6), -STRIP - 8 * 36 - 6)
         panel.tiles[#panel.tiles + 1] = t
     end
-    -- right: the picked slot's upgrades
+    -- right (2.18.0): wearing vs. upgrade side by side on top, the slot's other upgrades below
     local d = CreateFrame("Frame", nil, panel, "BackdropTemplate")
     ns.Skin.Card(d)
     d:SetPoint("TOPLEFT", W * 2 + 18, -STRIP)
     d:SetPoint("BOTTOMRIGHT", 0, 0)
-    d.title = ns.Skin.Text(d, "title"); d.title:SetPoint("TOPLEFT", 10, -8); d.title:SetPoint("RIGHT", -10, 0)
-    d.wearing = ns.Skin.Text(d, "muted"); d.wearing:SetPoint("TOPLEFT", d.title, "BOTTOMLEFT", 0, -4); d.wearing:SetPoint("RIGHT", -10, 0)
+    panel.detail = d
     d.lines = {}
-    for i = 1, DETAIL_LINES do
+    d.cmp = BuildCompare(d)
+    d.sep = d:CreateTexture(nil, "ARTWORK")
+    d.sep:SetPoint("TOPLEFT", 8, -ALT_TOP + 6); d.sep:SetPoint("TOPRIGHT", -8, -ALT_TOP + 6); d.sep:SetHeight(1)
+    d.sep:SetColorTexture(0.94, 0.77, 0.36, 0.35)
+    d.title = ns.Skin.Text(d, "title"); d.title:SetPoint("TOPLEFT", 10, -ALT_TOP); d.title:SetPoint("RIGHT", -10, 0)
+    local function head(txt, x)
+        local h = ns.Skin.Text(d, "faint"); h:SetPoint("TOPRIGHT", x, -ALT_TOP - 16); h:SetJustifyH("RIGHT"); h:SetText(txt)
+    end
+    local hn = ns.Skin.Text(d, "faint"); hn:SetPoint("TOPLEFT", 10, -ALT_TOP - 16); hn:SetText("OTHER UPGRADES")
+    head("GAIN", -108); head("PRICE", -36); head("LVL", -10)
+    for i = 1, ALT_LINES do
         local l = DetailLine(d)
-        l:SetPoint("TOPLEFT", 8, -46 - (i - 1) * 22); l:SetPoint("RIGHT", -8, 0)
+        l:SetPoint("TOPLEFT", 8, -ALT_TOP - 30 - (i - 1) * ALT_H); l:SetPoint("RIGHT", -8, 0)
         d.lines[i] = l
     end
-    d.empty = ns.Skin.Text(d, "faint"); d.empty:SetPoint("TOPLEFT", 10, -50); d.empty:SetPoint("RIGHT", -10, 0); d.empty:SetWordWrap(true)
-    d.preview = BuildPreview(d)
+    d.empty = ns.Skin.Text(d, "faint"); d.empty:SetPoint("TOPLEFT", 10, -ALT_TOP - 32); d.empty:SetPoint("RIGHT", -10, 0); d.empty:SetWordWrap(true)
+    -- scroll the table with the mouse wheel when a slot has more upgrades than fit
+    d:EnableMouseWheel(true)
+    d:SetScript("OnMouseWheel", function(_, delta)
+        local n = #(ns.UpgradesBySlot()[picked] or {})
+        local new = math.max(0, math.min(math.max(0, n - ALT_LINES), altOff - delta))
+        if new ~= altOff then altOff = new; FillPanel() end
+    end)
     panel.detail = d
     panel:Hide()
     return { panel }
 end
 
--- 2.16.0: the right panel shows a hovered item's details (instead of a pop-up tooltip)
-local PREVIEW_LINES = 15
-BuildPreview = function(d)
-    local p = CreateFrame("Frame", nil, d)
-    p:SetPoint("TOPLEFT", 10, -10); p:SetPoint("BOTTOMRIGHT", -10, 10)
-    p.icon = p:CreateTexture(nil, "ARTWORK"); p.icon:SetSize(28, 28); p.icon:SetPoint("TOPLEFT")
-    p.q = ns.Skin.QualityBorder(p, p.icon, 2)
-    p.name = ns.Skin.Text(p, "title"); p.name:SetPoint("TOPLEFT", p.icon, "TOPRIGHT", 8, 0); p.name:SetPoint("RIGHT")
-    p.note = ns.Skin.Text(p, "small"); p.note:SetPoint("TOPLEFT", p.name, "BOTTOMLEFT", 0, -3); p.note:SetPoint("RIGHT")
-    p.lines = {}
-    for i = 1, PREVIEW_LINES do
-        local l = ns.Skin.Text(p, "small"); l:SetPoint("TOPLEFT", 0, -38 - (i - 1) * 14); l:SetPoint("RIGHT"); l:SetJustifyH("LEFT")
-        local r = ns.Skin.Text(p, "small"); r:SetPoint("TOP", l, "TOP"); r:SetPoint("RIGHT"); r:SetJustifyH("RIGHT")
-        p.lines[i] = { l = l, r = r }
+-- 2.18.0: side-by-side compare - what you wear vs. the upgrade, stat by stat
+local STAT_ROWS = 9
+local function Plain(t) t = (t or ""):gsub("|c%x%x%x%x%x%x%x%x", ""); t = t:gsub("|r", ""); return t end
+local function Cap(t) return (t:gsub("^%l", string.upper)) end
+
+-- stats from an item's tooltip: { [name] = value }, the names in tooltip order, and special effects
+function ns.UpgradeStats(link)
+    local stats, order, effects = {}, {}, {}
+    if not link then return stats, order, effects end
+    local function add(name, v)
+        if not v then return end
+        if stats[name] == nil then order[#order + 1] = name end
+        stats[name] = (stats[name] or 0) + v
     end
-    p.hint = ns.Skin.Text(p, "faint"); p.hint:SetPoint("BOTTOMLEFT"); p.hint:SetText("Click to see listings and buy")
-    p:Hide()
-    return p
+    for i, l in ipairs(ns.ItemInfoLines(link)) do
+        local t = Plain(l.left)
+        if i > 1 and t ~= "" then
+            local n = t:match("^Item Level (%d+)")
+            if n then add("Item level", tonumber(n))
+            elseif t:find("damage per second") then
+                local v = t:match("([%d%.,]+) damage per second"); add("DPS", v and tonumber((v:gsub(",", ""))))
+            elseif t:match("^Requires Level %d+") then add("Req. level", tonumber(t:match("(%d+)")))
+            elseif t:match("^%d+ %- %d+") or t:match("^Durability") or t:match("^%(") or t:match("^Set:") then
+                -- damage range (DPS covers it), durability, set bonuses
+            else
+                local v, name = t:match("^%+?(%-?[%d,]+) (.+)$")
+                if v and #name <= 28 and not name:find("[%(%):]") then
+                    add(name, tonumber((v:gsub(",", ""))))
+                else
+                    local nm, v2 = t:match("^Equip: Increases y?o?u?r? ?(.-) by (%d+)%.?$")
+                    if nm and #nm <= 28 then add(Cap(nm), tonumber(v2))
+                    elseif t:match("^Equip:") or t:match("^Use:") or t:match("^Chance on hit:") then effects[#effects + 1] = t end
+                end
+            end
+        end
+    end
+    return stats, order, effects
 end
 
+local function Half(c, label, left)
+    local h = {}
+    h.label = ns.Skin.Text(c, "faint"); h.label:SetText(label)
+    if left then h.label:SetPoint("TOPLEFT", 0, 0) else h.label:SetPoint("TOPLEFT", c, "TOP", 6, 0) end
+    h.icon = c:CreateTexture(nil, "ARTWORK"); h.icon:SetSize(24, 24); h.icon:SetPoint("TOPLEFT", h.label, "BOTTOMLEFT", 0, -3)
+    h.q = ns.Skin.QualityBorder(c, h.icon, 2)
+    h.name = ns.Skin.Text(c, "small"); h.name:SetPoint("TOPLEFT", h.icon, "TOPRIGHT", 5, 0)
+    h.sub = ns.Skin.Text(c, "faint"); h.sub:SetPoint("BOTTOMLEFT", h.icon, "BOTTOMRIGHT", 5, 0)
+    if left then
+        h.name:SetPoint("RIGHT", c, "TOP", -6, 0); h.sub:SetPoint("RIGHT", c, "TOP", -6, 0)
+    else
+        h.name:SetPoint("RIGHT", c, "RIGHT", 0, 0); h.sub:SetPoint("RIGHT", c, "RIGHT", 0, 0)
+    end
+    return h
+end
+
+BuildCompare = function(d)
+    local c = CreateFrame("Frame", nil, d)
+    c:SetPoint("TOPLEFT", 10, -8); c:SetPoint("TOPRIGHT", -10, -8); c:SetHeight(ALT_TOP - 16)
+    c.left = Half(c, "WEARING", true)
+    c.right = Half(c, "UPGRADE", false)
+    c.mid = c:CreateTexture(nil, "ARTWORK"); c.mid:SetPoint("TOP", 0, -2); c.mid:SetSize(1, 38); c.mid:SetColorTexture(1, 1, 1, 0.08)
+    c.note = ns.Skin.Text(c, "small"); c.note:SetPoint("TOPLEFT", 0, -46); c.note:SetPoint("RIGHT")
+    local function head(txt, x)
+        local h = ns.Skin.Text(c, "faint"); h:SetPoint("TOPRIGHT", x, -64); h:SetJustifyH("RIGHT"); h:SetText(txt)
+    end
+    local hs = ns.Skin.Text(c, "faint"); hs:SetPoint("TOPLEFT", 0, -64); hs:SetText("STAT")
+    head("WEARING", -118); head("UPGRADE", -56); head("CHANGE", 0)
+    c.rows = {}
+    for i = 1, STAT_ROWS do
+        local y = -78 - (i - 1) * 13
+        local r = {}
+        r.bg = c:CreateTexture(nil, "BACKGROUND"); r.bg:SetPoint("TOPLEFT", -4, y + 1); r.bg:SetPoint("RIGHT", 4, 0); r.bg:SetHeight(13)
+        r.bg:SetColorTexture(0.49, 0.77, 1.00, (i % 2 == 0) and 0.04 or 0)
+        r.name = ns.Skin.Text(c, "small"); r.name:SetPoint("TOPLEFT", 0, y); r.name:SetPoint("RIGHT", -170, 0)
+        r.a = ns.Skin.Text(c, "small"); r.a:SetPoint("TOPRIGHT", -118, y); r.a:SetJustifyH("RIGHT")
+        r.b = ns.Skin.Text(c, "small"); r.b:SetPoint("TOPRIGHT", -56, y); r.b:SetJustifyH("RIGHT")
+        r.ch = ns.Skin.Text(c, "small"); r.ch:SetPoint("TOPRIGHT", 0, y); r.ch:SetJustifyH("RIGHT")
+        c.rows[i] = r
+    end
+    local fy = -78 - STAT_ROWS * 13 - 4
+    c.fx1 = ns.Skin.Text(c, "faint"); c.fx1:SetPoint("TOPLEFT", 0, fy); c.fx1:SetPoint("RIGHT")
+    c.fx2 = ns.Skin.Text(c, "faint"); c.fx2:SetPoint("TOPLEFT", 0, fy - 13); c.fx2:SetPoint("RIGHT")
+    return c
+end
+
+local FIRST = { "Item level", "DPS", "Armor" }
+local function Num(v)
+    if v == nil then return "|cff5c636d-|r" end
+    if v == math.floor(v) then return tostring(v) end
+    return ("%.1f"):format(v)
+end
+
+local function SetHalf(h, link, icon, empty, sub)
+    if link then
+        local _, _, _, _, _, _, _, _, _, ic = C_Item.GetItemInfo(link)
+        h.icon:SetTexture(icon or ic or 134400); h.icon:SetDesaturated(false)
+        h.q:SetQuality(ns.Skin.QualityOf(link))
+        h.name:SetText(link)
+    else
+        h.icon:SetTexture(136526); h.icon:SetDesaturated(true)
+        h.q:SetQuality(nil)
+        h.name:SetText("|cff7c838d" .. empty .. "|r")
+    end
+    h.sub:SetText(sub or "")
+end
+
+-- fill the compare: slotID's worn item vs. upgrade u (u nil = nothing to compare against)
+function ns.UpgradeCompare(slotID, u, note)
+    if not panel then return end
+    local c = panel.detail.cmp
+    c.slot, c.u = slotID, u
+    local wear = slotID and GetInventoryItemLink("player", slotID)
+    SetHalf(c.left, wear, slotID and GetInventoryItemTexture("player", slotID), "nothing equipped",
+        slotID and SLOT_NAME[slotID] and ("|cff9aa1ab" .. SLOT_NAME[slotID] .. "|r") or nil)
+    SetHalf(c.right, u and u.link, u and u.icon, "no cheaper upgrade",
+        u and (("|cff8fe08f+%d%%|r  %s"):format(math.floor((u.pct or 0) + 0.5), Money(u.price))) or nil)
+    c.note:SetText(note or "")
+    local A, ao, ae = ns.UpgradeStats(wear)
+    local B, bo, be = ns.UpgradeStats(u and u.link)
+    local names, seen = {}, { ["Req. level"] = true }
+    for _, n in ipairs(FIRST) do if A[n] or B[n] then names[#names + 1] = n end; seen[n] = true end
+    for _, list in ipairs({ ao, bo }) do
+        for _, n in ipairs(list) do if not seen[n] then seen[n] = true; names[#names + 1] = n end end
+    end
+    if A["Req. level"] or B["Req. level"] then
+        if #names >= STAT_ROWS then names[STAT_ROWS] = "Req. level" else names[#names + 1] = "Req. level" end
+    end
+    local me = UnitLevel("player") or 1
+    for i, r in ipairs(c.rows) do
+        local n = names[i]
+        if n then
+            local a, b = A[n], B[n]
+            r.name:SetText("|cffc8ccd2" .. n .. "|r")
+            r.a:SetText(Num(a))
+            if n == "Req. level" then
+                r.b:SetText(b and (b > me and ("|cffffb066" .. b .. "|r") or tostring(b)) or Num(nil))
+                r.ch:SetText("")
+            else
+                r.b:SetText(Num(b))
+                local diff = (b or 0) - (a or 0)
+                if not u then r.ch:SetText("")
+                elseif diff > 0 then r.ch:SetText("|cff8fe08f+" .. Num(diff) .. "|r")
+                elseif diff < 0 then r.ch:SetText("|cffff7070-" .. Num(-diff) .. "|r")
+                else r.ch:SetText("|cff5c636d=|r") end
+            end
+            r.name:Show(); r.a:Show(); r.b:Show(); r.ch:Show(); r.bg:Show()
+        else
+            r.name:Hide(); r.a:Hide(); r.b:Hide(); r.ch:Hide(); r.bg:Hide()
+        end
+    end
+    -- special effects (procs, Use:) don't fit a column: name what you gain or lose under the table
+    local have, new, gained, lost = {}, {}, {}, {}
+    for _, e in ipairs(ae) do have[e] = true end
+    for _, e in ipairs(be) do new[e] = true; if not have[e] then gained[#gained + 1] = e end end
+    if u then for _, e in ipairs(ae) do if not new[e] then lost[#lost + 1] = e end end end
+    c.fx1:SetText(gained[1] and ("|cff8fe08fAdds:|r " .. gained[1]) or "")
+    c.fx2:SetText(lost[1] and ("|cffff7070Loses:|r " .. lost[1]) or "")
+    -- mark the compared row in the table below
+    for _, l in ipairs(panel.detail.lines) do
+        l.sel:SetShown(u ~= nil and l.data ~= nil and (l.data == u or (l.data.link == u.link and l.data.price == u.price)))
+    end
+end
+
+-- hover (tiles, table rows) compares; nil = back to the picked slot vs. its best upgrade
 function ns.UpgradePreview(u, note, slotID)
     if not panel then return end
-    local d = panel.detail
-    local p = d.preview
-    if not u or not u.link then
-        p:Hide()
-        d.title:Show(); d.wearing:Show()
-        for _, l in ipairs(d.lines) do if l.data then l:Show() end end
-        if note and not u then d.title:SetText(note) end
+    if not u then
+        local best = (ns.UpgradesBySlot()[picked] or {})[1]
+        ns.UpgradeCompare(picked, best, best and ("Best for your %s"):format((SLOT_NAME[picked] or "slot"):lower())
+            or "No cheaper upgrade on the AH for this slot right now.")
         return
     end
-    d.title:Hide(); d.wearing:Hide(); d.empty:Hide()
-    for _, l in ipairs(d.lines) do l:Hide() end
-    local _, _, _, _, _, _, _, _, _, icon = C_Item.GetItemInfo(u.link)
-    p.icon:SetTexture(u.icon or icon or 134400)
-    p.q:SetQuality(ns.Skin.QualityOf(u.link))
-    p.name:SetText(u.link)
-    p.note:SetText(note or "")
-    local lines = ns.ItemInfoLines(u.link)
-    for i, w in ipairs(p.lines) do
-        local l = lines[i + 1]
-        w.l:SetText(l and l.left or ""); w.r:SetText(l and l.right or "")
-    end
-    p.hint:SetShown(u.price ~= nil)
-    p:Show()
+    ns.UpgradeCompare(slotID or picked, u, note)
 end
 
 -- the item page for an upgrade (listings + Buy, inside TwizAH)
@@ -383,10 +529,8 @@ function ns.OpenUpgrade(u, slotID)
         wearing = wearing })
 end
 
-local SLOT_NAME = {}
-for _, g in ipairs({ LEFT_SLOTS, RIGHT_SLOTS, WEAPON_SLOTS }) do for _, s in ipairs(g) do SLOT_NAME[s[1]] = s[2] end end
 
-local function FillPanel()
+FillPanel = function()
     if not panel then return end
     FillStrip(panel.strip)
     local by = ns.UpgradesBySlot()
@@ -399,12 +543,12 @@ local function FillPanel()
     for _, t in ipairs(panel.tiles) do FillTile(t, by[t.slotID]) end
     local d = panel.detail
     local list = by[picked] or {}
-    d.title:SetText((SLOT_NAME[picked] or "Slot") .. (#list > 0 and (" - %d upgrade%s"):format(#list, #list == 1 and "" or "s") or ""))
-    local link = GetInventoryItemLink("player", picked)
-    d.wearing:SetText("Wearing: " .. (link or "|cff7c838dnothing|r"))
+    if altOff > math.max(0, #list - ALT_LINES) then altOff = 0 end
+    d.title:SetText((SLOT_NAME[picked] or "Slot") .. (#list > 0 and (" - %d upgrade%s"):format(#list, #list == 1 and "" or "s") or "")
+        .. (#list > ALT_LINES and ("  |cff7c838d(%d-%d, scroll for more)|r"):format(altOff + 1, math.min(#list, altOff + ALT_LINES)) or ""))
     local me = UnitLevel("player") or 1
     for i, l in ipairs(d.lines) do
-        local u = list[i]
+        local u = list[i + altOff]
         l.data = u
         if u then
             l.icon:SetTexture(u.icon or 134400)
@@ -420,6 +564,7 @@ local function FillPanel()
     end
     d.empty:SetShown(#list == 0)
     d.empty:SetText("No cheaper upgrade for this slot on the AH right now. Run a Full AH Scan, or raise the max price in the Cheap Upgrades window.")
+    ns.UpgradePreview(nil)
 end
 ns.FillUpgradePanel = FillPanel
 

@@ -60,6 +60,32 @@ assert(#panel.tiles == 17, "17 slots")
 -- the biggest upgrade's slot is shown first (chest, +18%)
 local d = panel.detail
 assert(d.title:GetText():find("Chest %- 2 upgrades"), "detail: " .. tostring(d.title:GetText()))
+-- 2.18.0: side-by-side compare (wearing vs upgrade) stays on top, other upgrades stay listed below
+local TIP = {
+  ["[Old Vest]"] = { "[Old Vest]", "Chest", "Item Level 25", "88 Armor", "+6 Agility", "+4 Stamina", "Equip: Increases your critical strike by 5.", "Durability 70 / 70", "Requires Level 20" },
+  ["|cff1eff00|Hitem:15112::::::|h[Wild Leather Vest]|h|r"] = { "Wild Leather Vest", "Item Level 32", "121 Armor", "+11 Agility", "+3 Stamina", "+5 Intellect", "Use: Feel wild.", "Requires Level 30" },
+}
+C_TooltipInfo.GetHyperlink = function(link) local t = TIP[link]; if not t then return nil end
+  local out = {}; for _, x in ipairs(t) do out[#out + 1] = { leftText = x } end; return { lines = out } end
+local realInv = GetInventoryItemLink
+GetInventoryItemLink = function(_, slot) if slot == 5 then return "[Old Vest]" end end
+ns.FillUpgradePanel()
+local c = d.cmp
+local function row(name) for _, r in ipairs(c.rows) do if r.name:IsShown() and r.name:GetText():find(name, 1, true) then return r end end end
+assert(c.left.name:GetText() == "[Old Vest]" and c.right.name:GetText():find("Wild Leather Vest"), "two sides")
+local ag = row("Agility"); assert(ag and ag.a:GetText() == "6" and ag.b:GetText() == "11" and ag.ch:GetText():find("+5", 1, true), "agility +5")
+local st = row("Stamina"); assert(st and st.ch:GetText():find("-1", 1, true), "stamina -1")
+local int = row("Intellect"); assert(int and int.a:GetText():find("-", 1, true) and int.b:GetText() == "5", "new stat")
+assert(row("Critical strike") and row("Item level") and row("Armor") and row("Req. level"), "crit from Equip line, ilvl, armor, req")
+assert(c.rows[1].name:GetText():find("Item level") , "item level first")
+assert(c.fx1:GetText():find("Feel wild") and c.fx2:GetText() == "", "effects")
+L("compare: " .. ag.name:GetText() .. " " .. ag.a:GetText() .. " -> " .. ag.b:GetText() .. " " .. ag.ch:GetText())
+-- hovering the second upgrade compares it; the table keeps both rows
+d.lines[2]:GetScript("OnEnter")(d.lines[2])
+assert(c.u == d.lines[2].data and d.lines[1]:IsShown() and d.lines[2]:IsShown() and d.lines[2].sel:IsShown(), "hover keeps the list")
+d.lines[2]:GetScript("OnLeave")(d.lines[2])
+assert(c.u.link == d.lines[1].data.link and d.lines[1].sel:IsShown() and not d.lines[2].sel:IsShown(), "back to the best one")
+GetInventoryItemLink = realInv
 -- list view toggle
 ns.extraTabs.UPGRADES.buttons[1].onClick()
 assert(#ns.extraTabs.UPGRADES.list() == 4 and not panel:IsShown(), "list view")

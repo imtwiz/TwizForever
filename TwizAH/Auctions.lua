@@ -137,6 +137,26 @@ local function ReadOwned()
     ns.owned = list
 end
 
+-- 2.18.0: what your active auctions bring in if they all sell: buyouts minus the AH's 5% cut
+-- (the deposit was paid when you posted, and comes back on a sale). Remembered per character.
+local AH_CUT = 0.05
+function ns.OwnedWorth()
+    local who = (UnitName("player") or "?") .. "-" .. (GetRealmName and GetRealmName() or "")
+    ns.db.ownedWorth = ns.db.ownedWorth or {}
+    if ns.ownedQueried then
+        local gross, n = 0, 0
+        for _, a in ipairs(ns.owned or {}) do
+            if a.status ~= "SOLD" and not a.cancelled then gross = gross + (a.unit or 0) * (a.qty or 1); n = n + 1 end
+        end
+        local net = math.floor(gross * (1 - AH_CUT))
+        ns.db.ownedWorth[who] = { net = net, gross = gross, n = n, t = time() }
+        return net, gross, n, false
+    end
+    local w = ns.db.ownedWorth[who]
+    if w then return w.net, w.gross, w.n, true end
+    return nil
+end
+
 function ns.OwnedSummary()
     local active, under, worth = 0, 0, 0
     for _, a in ipairs(ns.owned) do

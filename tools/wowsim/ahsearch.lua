@@ -75,9 +75,9 @@ local tipShown = false
 local realSetOwner = GameTooltip.SetOwner
 GameTooltip.SetOwner = function(...) tipShown = true end
 chest.__scripts.OnEnter(chest)
-assert(up.detail.preview:IsShown() and not tipShown, "hover: details inside TwizAH, no pop-up")
+assert(up.detail.cmp.u and up.detail.cmp.u.name == "Wild Leather Vest" and not tipShown, "hover: compare inside TwizAH, no pop-up")
+assert(up.detail.lines[1]:IsShown(), "the other-upgrades table stays")
 chest.__scripts.OnLeave(chest)
-assert(not up.detail.preview:IsShown(), "preview goes away")
 GameTooltip.SetOwner = realSetOwner
 ns.OpenUpgrade(CheapUpgrades.results[1], 5); SIM.Advance(3)
 assert(ns.ItemPageShown() and not defaulted, "upgrade click: item page inside TwizAH")

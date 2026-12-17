@@ -22,10 +22,19 @@ local back = ns.AHBackButton()
 assert(back and back:IsShown(), "TwizAH button on the game window")
 back:Click(); SIM.Advance(1)
 assert(ns.ahView == "TWIZ" and tw:IsShown() and AHF:GetAlpha() == 0, "back to TwizAH")
--- a search switches to the game's window
-ns.SearchAHFor({ name = "Linen Cloth" })
-assert(ns.ahView == "BLIZZ" and AHF:GetAlpha() == 1, "search shows in the game's window")
-back:Click(); SIM.Advance(1)
+-- 2.18.0: a click stays in TwizAH and opens its item page; only Default AH shows the game's window
+ns.SearchAHFor({ itemID = 2589, name = "Linen Cloth" })
+assert(ns.ahView == "TWIZ" and AHF:GetAlpha() == 0 and ns.ItemPageShown(), "click stays in TwizAH")
+ns.CloseItemPage()
+-- 2.18.0: gold and what your auctions bring after the 5% cut
+GetMoney = function() return 1234567 end
+ns.ownedQueried = true
+ns.owned = { { status = "CHECK", unit = 10000, qty = 2 }, { status = "UNDERCUT", unit = 50000, qty = 1 }, { status = "SOLD", unit = 99999, qty = 1 } }
+local net, gross, n = ns.OwnedWorth()
+assert(gross == 70000 and net == 66500 and n == 2, "auction worth after cut: " .. tostring(net))
+ns.UI.UpdateGold()
+local gt = tostring(tw.gold and tw.gold.text:GetText()); L("gold: " .. gt)
+assert(gt:find("Gold") and gt:find("Auctions"), "gold line: " .. gt)
 -- TwizAH's close closes the AH
 tw.closeBtn:Click(); SIM.Advance(1)
 assert(hidden and not tw:IsShown(), "close = close the AH")

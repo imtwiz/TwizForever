@@ -368,7 +368,7 @@ local function RowTooltip(row)
                 or "Sell speed not learned yet - start with one. Full scans 15+ min apart teach it.", 0.6, 0.6, 0.6, true)
         end
         GameTooltip:AddLine(("Values are what you'd keep: lowest AH price minus 1c, the %.0f%% cut and likely lost deposits - or the vendor price if higher."):format(ns.S.ahCut * 100), 0.6, 0.6, 0.6, true)
-        GameTooltip:AddLine("Click to search the AH for it.", 0.5, 0.5, 0.5)
+        GameTooltip:AddLine("Click to see its listings.", 0.5, 0.5, 0.5)
         GameTooltip:Show()
         return
     end
@@ -387,7 +387,7 @@ local function RowTooltip(row)
         end
         GameTooltip:AddLine(("Values are what you'd keep: lowest AH price minus 1c, the %.0f%% cut, and deposits you'd likely lose for how fast it sells - or the vendor price if that's higher."):format(ns.S.ahCut * 100), 0.6, 0.6, 0.6, true)
         if c.perStack then GameTooltip:AddLine("You have none of this ore - compared per 20.", 0.6, 0.6, 0.6, true) end
-        GameTooltip:AddLine("Click to search the AH for the bar.", 0.5, 0.5, 0.5)
+        GameTooltip:AddLine("Click to see the bar's listings.", 0.5, 0.5, 0.5)
         GameTooltip:Show()
         return
     end
@@ -451,7 +451,7 @@ local function RowTooltip(row)
         else
             GameTooltip:AddLine("Falling: hold off selling, or buy if you think it rebounds.", 1, 0.5, 0.25, true)
         end
-        GameTooltip:AddLine("Click to search the AH for it.", 0.5, 0.5, 0.5)
+        GameTooltip:AddLine("Click to see its listings.", 0.5, 0.5, 0.5)
     else
         Resolve(d); ShowItemTooltip(d)
         GameTooltip:AddLine(" ")
@@ -500,7 +500,7 @@ local function RowTooltip(row)
         elseif d.speed and d.kind ~= "VENDOR" then
             GameTooltip:AddLine(("Buy amount sized to what sells in about 48h (%.1f a day)."):format(d.speed * 24), 0.6, 0.6, 0.6, true)
         end
-        GameTooltip:AddLine("Click to search the AH for it.", 0.5, 0.5, 0.5)
+        GameTooltip:AddLine("Click to see its listings.", 0.5, 0.5, 0.5)
     end
     GameTooltip:Show()
 end
@@ -517,9 +517,19 @@ local function SearchAHFor(d)
         if bar.StartSearch then pcall(bar.StartSearch, bar) end
     end
 end
--- 2.13.0: a search shows in the game's AH window, so switch to it when TwizAH is standing in for it
+-- 2.18.0: while TwizAH stands in for the AH, a click opens TwizAH's own item page (listings + Buy).
+-- Only the "Default AH" button goes back to the game's window.
 ns.SearchAHFor = function(d)
-    if ns.ahView == "TWIZ" and ns.ShowDefaultAH then ns.ShowDefaultAH(true) end
+    if ns.ahView == "TWIZ" and ns.OpenItemPage then
+        local id = d.itemID or d.id or (d.link and C_Item.GetItemInfoInstant(d.link))
+        if not id and d.name and C_Item.GetItemInfoInstant then id = C_Item.GetItemInfoInstant(d.name) end
+        if id then
+            ns.OpenItemPage({ itemID = id, link = d.link, icon = d.icon, note = d.note })
+        else
+            ns.Print("Item data still loading - try again in a second.")
+        end
+        return
+    end
     return SearchAHFor(d)
 end
 
@@ -644,6 +654,29 @@ local function Create()
     frame.title = ns.Skin.Text(frame, "title")
     frame.title:SetPoint("TOPLEFT", 14, -14)
     frame.title:SetText("|cfff0c45cTwiz|r|cff7cc4ffAH|r")   -- 2.17.0: two-tone name
+    -- 2.18.0: your gold, and what your auctions bring in after the AH cut
+    frame.gold = CreateFrame("Button", nil, frame)
+    frame.gold:SetPoint("LEFT", frame.title, "RIGHT", 18, 0); frame.gold:SetSize(420, 18)
+    frame.gold.text = ns.Skin.Text(frame.gold, "small"); frame.gold.text:SetPoint("LEFT")
+    frame.gold:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+        GameTooltip:SetText("Gold")
+        GameTooltip:AddDoubleLine("On this character", ns.Money(GetMoney()), 1, 1, 1, 1, 1, 1)
+        local net, gross, n, old
+        if ns.OwnedWorth then net, gross, n, old = ns.OwnedWorth() end
+        if net then
+            GameTooltip:AddDoubleLine(("%d auction%s at buyout"):format(n, n == 1 and "" or "s"), ns.Money(gross), 0.8, 0.8, 0.8, 0.8, 0.8, 0.8)
+            GameTooltip:AddDoubleLine("AH cut (5%)", "-" .. ns.Money(gross - net), 0.8, 0.8, 0.8, 1, 0.45, 0.45)
+            GameTooltip:AddDoubleLine("If they all sell", ns.Money(net), 0.56, 0.88, 0.56, 0.56, 0.88, 0.56)
+            GameTooltip:AddDoubleLine("Gold + auctions", ns.Money(GetMoney() + net), 0.94, 0.77, 0.36, 0.94, 0.77, 0.36)
+            GameTooltip:AddLine("Deposits were paid when you posted and come back when an item sells.", 0.6, 0.6, 0.6, true)
+            if old then GameTooltip:AddLine("From the last time the AH was open.", 0.6, 0.6, 0.6, true) end
+        else
+            GameTooltip:AddLine("Open the AH once to count your auctions.", 0.6, 0.6, 0.6, true)
+        end
+        GameTooltip:Show()
+    end)
+    frame.gold:SetScript("OnLeave", GameTooltip_Hide)
 
     -- 2.13.0: when TwizAH stands in for the AH window, closing it closes the AH
     local close = ns.Skin.IconButton(frame, "x", "Close", function()
@@ -850,7 +883,7 @@ local function Create()
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
         GameTooltip:SetText("Buy Supplies")
         GameTooltip:AddLine("Buys only what the crafts you picked are missing, minus what's already in your bags, bank and mailbox.", 1, 1, 1, true)
-        GameTooltip:AddLine("Click a row to pick it (a check mark shows); click again to unpick. Shift-click a row to search the AH for it.", 0.7, 0.7, 0.7, true)
+        GameTooltip:AddLine("Click a row to pick it (a check mark shows); click again to unpick. Shift-click a row to see its listings.", 0.7, 0.7, 0.7, true)
         GameTooltip:AddLine("Two clicks per reagent: one gets the price, one confirms. A red price means over 1.5x its usual market price.", 0.7, 0.7, 0.7, true)
         local ah, ahCost, vend, vendCost = ns.SupplySummary("picked")
         GameTooltip:AddLine(" ")
@@ -1250,6 +1283,22 @@ local refreshQueued, lastRefresh = false, -1
 local RefreshNow
 -- 2.11.0: while a scan runs, results arrive constantly - redraw the list at most twice a second
 -- (it used to redraw up to 10x a second and the rows flickered)
+function UI.UpdateGold()
+    if not (frame and frame.gold) then return end
+    local s = "|cff9aa1abGold|r " .. ns.Money(GetMoney())
+    local net, _, n, old
+    if ns.OwnedWorth then net, _, n, old = ns.OwnedWorth() end
+    if net and n and n > 0 then
+        s = s .. "   |cff9aa1abAuctions|r |cff8fe08f+" .. ns.Money(net) .. "|r" .. (old and " |cff7c838d(last seen)|r" or "")
+    end
+    frame.gold.text:SetText(s)
+end
+do
+    local m = CreateFrame("Frame")
+    pcall(m.RegisterEvent, m, "PLAYER_MONEY")
+    m:SetScript("OnEvent", function() UI.UpdateGold() end)
+end
+
 function UI.Refresh()
     if not frame or not frame:IsShown() then return end
     if refreshQueued then return end
@@ -1264,6 +1313,7 @@ function UI.Refresh()
 end
 
 RefreshNow = function()
+    UI.UpdateGold()   -- 2.18.0
     if not frame or not frame:IsShown() then return end
     local list = ListFor(tab)
     -- keep the page in range when the list shrinks (posting, vendoring) or the window resizes
