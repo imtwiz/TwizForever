@@ -62,6 +62,27 @@ assert(d.title:GetText():find("Chest %- 2 upgrades"), "detail: " .. tostring(d.t
 ns.extraTabs.UPGRADES.buttons[1].onClick()
 assert(#ns.extraTabs.UPGRADES.list() == 4 and not panel:IsShown(), "list view")
 ns.extraTabs.UPGRADES.buttons[1].onClick()
+-- 2.13.0: spec + level pickers
+local setSpec, ahead = nil, 0
+CheapUpgrades.Scoring = { SPECS = { DRUID = { { key = "BALANCE", name = "Balance" }, { key = "CAT", name = "Feral (cat)" }, { key = "BEAR", name = "Feral (bear)" }, { key = "RESTO", name = "Restoration" } } } }
+CheapUpgrades.GetClass = function() return "DRUID" end
+CheapUpgrades.GetSpec = function() return { key = setSpec or "CAT", name = "x" } end
+CheapUpgrades.SetSpec = function(self, k) setSpec = k end
+CheapUpgrades.levelAhead = 0
+CheapUpgrades.MaxLevelAhead = function() return 10 end
+CheapUpgrades.SetLevelAhead = function(self, n) self.levelAhead = math.max(0, math.min(10, n)) end
+ns.UI.Refresh(); SIM.Advance(1)
+local st = panel.strip
+assert(st.specs[1]:IsShown() and st.specs[4]:IsShown() and st.specs[2].selected, "4 specs, cat selected")
+st.specs[4]:Click(); SIM.Advance(1)
+assert(setSpec == "RESTO" and st.specs[4].selected, "picked resto")
+assert(not st.minus:IsEnabled(), "can't go below your level")
+st.plus:Click(); st.plus:Click(); SIM.Advance(1)
+L("level: " .. st.level:GetText())
+assert(CheapUpgrades.levelAhead == 2 and st.level:GetText():find("%+2"), "two levels ahead")
+assert(st.minus:IsEnabled())
+st.minus:Click(); st.minus:Click(); st.minus:Click(); SIM.Advance(1)
+assert(CheapUpgrades.levelAhead == 0, "never below 0")
 -- leaving the tab hides the panel
 ns.UI.SetTab("DEALS"); assert(not panel:IsShown(), "panel hidden on other tabs")
 L("ok")

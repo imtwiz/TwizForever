@@ -108,7 +108,8 @@ function Stub.GetTop(self) return 700 end
 function Stub.GetRight(self) return 900 end
 function Stub.GetBottom(self) return 100 end
 function Stub.GetEffectiveScale(self) return 1 end
-function Stub.GetScale(self) return 1 end
+function Stub.GetScale(self) return self.__scale or 1 end
+function Stub.SetScale(self, v) self.__scale = v end
 function Stub.IsMouseOver(self) return false end
 function Stub.Click(self, button) local f = self.__scripts.OnClick if f then f(self, button or "LeftButton", true) end end
 function Stub.IsObjectType(self, t) return self.__kind == t end
@@ -123,7 +124,10 @@ function Stub.GetTextColor(self) return 1, 1, 1, 1 end
 function Stub.GetFrameLevel(self) return 1 end
 function Stub.GetFrameStrata(self) return "HIGH" end
 function Stub.GetPoint(self) return "CENTER", UIParent, "CENTER", 0, 0 end
-function Stub.GetAlpha(self) return 1 end
+function Stub.GetAlpha(self) return self.__alpha or 1 end
+function Stub.SetAlpha(self, v) self.__alpha = v end
+function Stub.EnableMouse(self, v) self.__mouse = v and true or false end
+function Stub.IsMouseEnabled(self) return self.__mouse ~= false end
 function Stub.GetNumChildren(self) return 0 end
 function Stub.GetID(self) return 1 end
 function Stub.GetVerticalScroll(self) return 0 end

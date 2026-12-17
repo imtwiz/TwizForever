@@ -501,7 +501,11 @@ local function SearchAHFor(d)
         if bar.StartSearch then pcall(bar.StartSearch, bar) end
     end
 end
-ns.SearchAHFor = SearchAHFor
+-- 2.13.0: a search shows in the game's AH window, so switch to it when TwizAH is standing in for it
+ns.SearchAHFor = function(d)
+    if ns.ahView == "TWIZ" and ns.ShowDefaultAH then ns.ShowDefaultAH(true) end
+    return SearchAHFor(d)
+end
 
 local function CreateRows()
     for i = 1, ROWS do
@@ -537,10 +541,10 @@ local function CreateRows()
             elseif tab == "CRAFT" and not IsShiftKeyDown() then
                 ns.ToggleCraftPick(self.data)       -- 2.9.0: pick crafts for Buy Supplies (shift-click searches the AH)
             elseif ns.ahOpen then
-                if tab == "SMELT" then SearchAHFor({ itemID = self.data.bar })
+                if tab == "SMELT" then ns.SearchAHFor({ itemID = self.data.bar })
                 elseif tab == "CRAFT" and not IsShiftKeyDown() then ns.ToggleCraftPick(self.data)
-                elseif tab == "CRAFT" then SearchAHFor({ itemID = self.data.r.out })
-                else SearchAHFor(self.data) end
+                elseif tab == "CRAFT" then ns.SearchAHFor({ itemID = self.data.r.out })
+                else ns.SearchAHFor(self.data) end
             end
         end)
         row:SetScript("OnDoubleClick", function(self)
@@ -603,8 +607,23 @@ local function Create()
     frame.title:SetPoint("TOPLEFT", 14, -14)
     frame.title:SetText("TwizAH")
 
-    local close = ns.Skin.IconButton(frame, "x", "Close", function() frame:Hide() end)
+    -- 2.13.0: when TwizAH stands in for the AH window, closing it closes the AH
+    local close = ns.Skin.IconButton(frame, "x", "Close", function()
+        if ns.ahOpen and ns.ahView == "TWIZ" and ns.CloseAH then ns.CloseAH() else frame:Hide() end
+    end)
     close:SetPoint("TOPRIGHT", -8, -8)
+    frame.closeBtn = close
+    -- 2.13.0: switch to the game's own AH window
+    frame.toDefault = ns.Skin.Button(frame, "Default AH", nil, 92, 22, function() if ns.ShowDefaultAH then ns.ShowDefaultAH() end end)
+    frame.toDefault:SetPoint("RIGHT", close, "LEFT", -6, 0)
+    frame.toDefault:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+        GameTooltip:SetText("Switch to the game's Auction House window")
+        GameTooltip:AddLine("Its TwizAH button (top right) brings you back.", 0.7, 0.7, 0.7, true)
+        GameTooltip:Show()
+    end)
+    frame.toDefault:SetScript("OnLeave", GameTooltip_Hide)
+    frame.toDefault:Hide()
 
     local items = {}
     for _, k in ipairs(MAIN_TABS) do items[#items + 1] = { k, TabLabel(k) } end

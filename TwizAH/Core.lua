@@ -39,6 +39,7 @@ ns.DEFAULTS = {
     readyReagent     = 5,              -- warn under this many of a class reagent you use
     readyBags        = 4,              -- warn with fewer free bag slots than this
     autoFullScan     = true,           -- full AH scan when you open the AH, and every 15 min while it's open
+    replaceAH        = true,           -- 2.13.0: TwizAH replaces the AH window (Default AH button switches back)
     freshMinutes     = 30,             -- auto-vendor only trusts AH prices this recent
     tooltip          = true,
     wheelPost        = true,
@@ -604,6 +605,7 @@ local HELP = {
     "/dw mail - collect gold and items from AH mail (mailbox open)",
     "/dw autovendor on|off - auto-sell items a vendor pays more for (hold Shift at the merchant to skip once)",
     "/dw supplies on|off - never vendor or post ammo and class reagents (default on)",
+    "/dw replace on|off - TwizAH replaces the AH window (Default AH button switches back) - default on",
     "/dw upgrades - cheap gear upgrades for your spec, from Cheap Upgrades (Upgrades tab)",
     "/dw quests - quest items you still need that are on the AH, with prices (Quests tab)",
     "/dw ready - check gear, ammo, reagents, food, water and bags now; /dw ready on|off - warn when you leave a town (default on)",
@@ -642,6 +644,10 @@ SlashCmdList.DEPOSITWISE = function(msg)
         ns.PostNextMarginal()
     elseif cmd == "postbest" then
         ns.PostNextBest()
+    elseif cmd == "replace" then
+        S.replaceAH = rest:lower() ~= "off"
+        ns.Print(S.replaceAH and "TwizAH replaces the AH window (Default AH button, top right, switches). Takes effect next time you open the AH."
+            or "The game's AH window again, with TwizAH beside it. Takes effect next time you open the AH.")
     elseif cmd == "upgrades" then
         ns.UI.Show(); ns.UI.SetTab("UPGRADES")
     elseif cmd == "quests" then

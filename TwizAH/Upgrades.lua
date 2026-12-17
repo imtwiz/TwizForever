@@ -1,4 +1,4 @@
--- TwizAH 2.10.0/2.11.0: Upgrades tab (2.11.0: by-slot layout) - cheap gear upgrades for your spec, from the Cheap Upgrades addon.
+-- TwizAH 2.10.0-2.13.0: Upgrades tab (2.11.0: by-slot layout; 2.13.0: pick the spec and a coming level) - cheap gear upgrades for your spec, from the Cheap Upgrades addon.
 --
 -- Cheap Upgrades (by KanIkkeKodeUI, All Rights Reserved) does all the scoring - stat weights for your
 -- spec, Pawn, weapon pairs. TwizAH only shows the list it already worked out (CheapUpgrades.results)
@@ -193,18 +193,110 @@ local function DetailLine(parent)
     return l
 end
 
-local DETAIL_LINES = 12
+local DETAIL_LINES = 11
+local STRIP = 30   -- 2.13.0: spec + level pickers above the slots
+
+-- Cheap Upgrades' specs for your class: { {key, name}, ... }, and the one in use
+local function SpecList()
+    local cu = CU()
+    if not (cu and cu.Scoring and cu.Scoring.SPECS and cu.GetClass) then return {}, nil end
+    local ok, class = pcall(cu.GetClass, cu)
+    local list = ok and cu.Scoring.SPECS[class] or {}
+    local ok2, cur = pcall(cu.GetSpec, cu)
+    return list, ok2 and type(cur) == "table" and cur.key or nil
+end
+ns.UpgradeSpecs = SpecList
+
+function ns.SetUpgradeSpec(key)
+    local cu = CU()
+    if cu and cu.SetSpec then pcall(cu.SetSpec, cu, key) end
+    picked = nil
+    ns.UI.Refresh()
+end
+
+-- gear for a coming level: 0 = your level, up to +10 (never past 60, never below your level)
+function ns.SetUpgradeLevel(ahead)
+    local cu = CU()
+    if not (cu and cu.SetLevelAhead) then return end
+    pcall(cu.SetLevelAhead, cu, math.max(0, ahead))
+    picked = nil
+    ns.UI.Refresh()
+end
+local function LevelInfo()
+    local cu = CU()
+    local me = UnitLevel("player") or 1
+    if not cu then return me, 0, 0 end
+    local ok, max = pcall(cu.MaxLevelAhead, cu)
+    return me, cu.levelAhead or 0, ok and max or 0
+end
+
+local function BuildStrip(p)
+    local st = CreateFrame("Frame", nil, p)
+    st:SetPoint("TOPLEFT"); st:SetPoint("TOPRIGHT"); st:SetHeight(STRIP - 6)
+    st.label = ns.Skin.Text(st, "muted"); st.label:SetPoint("LEFT", 2, 0); st.label:SetText("Best upgrades for")
+    st.specs = {}
+    for i = 1, 4 do
+        local b = ns.Skin.Button(st, "", nil, 86, 22, function(self) if self.key then ns.SetUpgradeSpec(self.key) end end)
+        if i == 1 then b:SetPoint("LEFT", st.label, "RIGHT", 8, 0) else b:SetPoint("LEFT", st.specs[i - 1], "RIGHT", 4, 0) end
+        b:SetScript("OnEnter", function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_TOP")
+            GameTooltip:SetText("Show upgrades for " .. (self.name or "this spec"))
+            GameTooltip:AddLine("Cheap Upgrades scores every item with this spec's stat weights.", 0.7, 0.7, 0.7, true)
+            GameTooltip:Show()
+        end)
+        b:SetScript("OnLeave", GameTooltip_Hide)
+        st.specs[i] = b
+    end
+    st.plus = ns.Skin.Button(st, "+", nil, 24, 22, function() local _, a = LevelInfo(); ns.SetUpgradeLevel(a + 1) end)
+    st.plus:SetPoint("RIGHT", -2, 0)
+    st.level = ns.Skin.Text(st, "small"); st.level:SetPoint("RIGHT", st.plus, "LEFT", -6, 0)
+    st.minus = ns.Skin.Button(st, "-", nil, 24, 22, function() local _, a = LevelInfo(); ns.SetUpgradeLevel(a - 1) end)
+    st.minus:SetPoint("RIGHT", st.level, "LEFT", -6, 0)
+    for _, b in ipairs({ st.plus, st.minus }) do
+        b:SetScript("OnEnter", function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_TOP")
+            GameTooltip:SetText("Gear for a coming level")
+            GameTooltip:AddLine("See what would be a better upgrade at a higher level: up to 10 levels ahead (never past 60). It can't go below your level.", 0.7, 0.7, 0.7, true)
+            GameTooltip:AddLine("Cheap Upgrades goes back to your level when the AH closes or you level up.", 0.7, 0.7, 0.7, true)
+            GameTooltip:Show()
+        end)
+        b:SetScript("OnLeave", GameTooltip_Hide)
+    end
+    return st
+end
+
+local function FillStrip(st)
+    local list, cur = SpecList()
+    for i, b in ipairs(st.specs) do
+        local s = list[i]
+        if s then
+            b.key, b.name = s.key, s.name
+            b:SetText(s.name or s.key)
+            b.selected = (s.key == cur)
+            if ns.Skin.Paint then ns.Skin.Paint(b) end
+            b:Show()
+        else
+            b.key = nil; b:Hide()
+        end
+    end
+    local me, ahead, max = LevelInfo()
+    st.level:SetText(ahead > 0 and ("Gear for level |cfff0c45c%d|r (+%d)"):format(me + ahead, ahead) or ("Gear for level %d (now)"):format(me))
+    st.minus:SetEnabled(ahead > 0)
+    st.plus:SetEnabled(ahead < max)
+end
+
 local function BuildPanel(parent)
     panel = CreateFrame("Frame", nil, parent)
     panel:SetPoint("TOPLEFT", parent.listTop or parent, "TOPLEFT", 0, 0)
     panel:SetPoint("BOTTOMRIGHT", parent, "BOTTOMRIGHT", -12, 46)
+    panel.strip = BuildStrip(panel)
     panel.tiles = {}
     local W = 196
     local function column(slots, x)
         for i, info in ipairs(slots) do
             local t = SlotTile(panel, info)
             t:SetWidth(W)
-            t:SetPoint("TOPLEFT", x, -(i - 1) * 36)
+            t:SetPoint("TOPLEFT", x, -STRIP - (i - 1) * 36)
             panel.tiles[#panel.tiles + 1] = t
         end
     end
@@ -213,13 +305,13 @@ local function BuildPanel(parent)
     for i, info in ipairs(WEAPON_SLOTS) do
         local t = SlotTile(panel, info)
         t:SetWidth(math.floor((W * 2 + 6 - 12) / 3))
-        t:SetPoint("TOPLEFT", (i - 1) * (math.floor((W * 2 + 6 - 12) / 3) + 6), -8 * 36 - 6)
+        t:SetPoint("TOPLEFT", (i - 1) * (math.floor((W * 2 + 6 - 12) / 3) + 6), -STRIP - 8 * 36 - 6)
         panel.tiles[#panel.tiles + 1] = t
     end
     -- right: the picked slot's upgrades
     local d = CreateFrame("Frame", nil, panel, "BackdropTemplate")
     ns.Skin.Card(d)
-    d:SetPoint("TOPLEFT", W * 2 + 18, 0)
+    d:SetPoint("TOPLEFT", W * 2 + 18, -STRIP)
     d:SetPoint("BOTTOMRIGHT", 0, 0)
     d.title = ns.Skin.Text(d, "title"); d.title:SetPoint("TOPLEFT", 10, -8); d.title:SetPoint("RIGHT", -10, 0)
     d.wearing = ns.Skin.Text(d, "muted"); d.wearing:SetPoint("TOPLEFT", d.title, "BOTTOMLEFT", 0, -4); d.wearing:SetPoint("RIGHT", -10, 0)
@@ -240,6 +332,7 @@ for _, g in ipairs({ LEFT_SLOTS, RIGHT_SLOTS, WEAPON_SLOTS }) do for _, s in ipa
 
 local function FillPanel()
     if not panel then return end
+    FillStrip(panel.strip)
     local by = ns.UpgradesBySlot()
     if not picked then
         -- start on the slot with the biggest upgrade

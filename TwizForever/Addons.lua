@@ -21,6 +21,7 @@ NS.ADDONS = {
             { "Prices in item tooltips", function(d) return NotFalse(d.tooltip) end, onoff("tooltip") },
             { "Mouse wheel posts at the AH", function(d) return NotFalse(d.wheelPost) end, onoff("wheel") },
             { "Leaving town: warn about repairs and supplies", function(d) return NotFalse(d.readyCheck) end, onoff("ready") },
+            { "TwizAH replaces the AH window", function(d) return NotFalse(d.replaceAH) end, onoff("replace") },
         },
         actions = { { "Open", "" }, { "Scan", "scan" }, { "Undercuts", "auctions" }, { "Collect AH mail", "mail" },
             { "Am I ready to go? (gear, ammo, food...)", "ready" }, { "Quest items on the AH", "quests" } },
