@@ -179,15 +179,25 @@ end
 function UI.PaintHeaders()
     if not frame or not frame.headers then return end
     local sort = tab == "CRAFT" and ns.S.craftSort
+    local gsort = tab ~= "CRAFT" and ns.S.sorts and ns.S.sorts[tab]
     local cols = ColsFor(tab)
     for i, h in ipairs(frame.headers) do
         local c = cols[i]
-        if sort and c and sort.key == c.key then h:SetTextColor(0.94, 0.77, 0.36)
+        if (sort and c and sort.key == c.key) or (gsort and gsort.col == i) then h:SetTextColor(0.94, 0.77, 0.36)
         else h:SetTextColor(unpack(ns.Skin.C.faint)) end
     end
 end
 
+local ListForRaw
 local function ListFor(t)
+    local list = ListForRaw(t)
+    if UI.GenericSort and ns.S.sorts and ns.S.sorts[t] then
+        local ok, sorted = pcall(UI.GenericSort, t, list)
+        if ok and sorted then return sorted end
+    end
+    return list
+end
+ListForRaw = function(t)
     if t == "BAGS" then return ns.items
     elseif t == "DEALS" then return FilteredDeals()
     elseif t == "MOVERS" then return ns.movers or {}
@@ -294,15 +304,21 @@ BuildHeader = function()
             h:SetPoint("TOPLEFT", frame.listTop, "TOPLEFT", x + 4, 0)
             h:SetWidth(c.w * k - 6)
             h:SetJustifyH(c.j)
-            local sort = tab == "CRAFT" and ns.S.craftSort
-            local on = sort and sort.key == c.key
-            h:SetText((c.title or ""):upper() .. (on and (sort.desc and " v" or " ^") or ""))
+            local on, desc
+            if tab == "CRAFT" then
+                local sort = ns.S.craftSort
+                on, desc = sort and sort.key == c.key, sort and sort.desc
+            else
+                local sort = ns.S.sorts and ns.S.sorts[tab]
+                on, desc = sort and sort.col == i, sort and sort.desc
+            end
+            h:SetText((c.title or ""):upper() .. (on and (desc and " v" or " ^") or ""))
             h:Show()
             x = x + c.w * k
         else
             h:Hide()
         end
-        if frame.headerBtns then frame.headerBtns[i]:SetShown(c ~= nil and tab == "CRAFT") end
+        if frame.headerBtns then frame.headerBtns[i]:SetShown(c ~= nil and (c.title or "") ~= "" and not TEXT_TABS[tab]) end
     end
     UI.PaintHeaders()
     for _, row in ipairs(rows) do
@@ -533,8 +549,7 @@ ns.SearchAHFor = function(d)
     return SearchAHFor(d)
 end
 
-local function CreateRows()
-    for i = 1, ROWS do
+function UI.MakeRow(i)
         local row = CreateFrame("Button", nil, frame)
         row:SetHeight(ROW_H)
         row:SetPoint("TOPLEFT", frame.listTop, "TOPLEFT", 0, -16 - (i - 1) * ROW_H)
@@ -580,9 +595,12 @@ local function CreateRows()
         row:SetScript("OnDoubleClick", function(self)
             if tab == "BAGS" and self.data and not self.data.posted then ns.Post(self.data) end
         end)
-        rows[i] = row
-    end
+        return row
 end
+local function CreateRows()
+    for i = 1, ROWS do rows[i] = UI.MakeRow(i) end
+end
+function UI.Rows() return rows end
 
 -- size-dependent bits: how many rows fit, widths of the text and filter bar
 local TOP = 28   -- 2.15.0: the tabs have their own row under the title; everything below moves down this much
@@ -763,12 +781,13 @@ local function Create()
         local b = CreateFrame("Button", nil, frame)
         b:SetPoint("TOPLEFT", h, "TOPLEFT", -2, 3)
         b:SetPoint("BOTTOMRIGHT", h, "BOTTOMRIGHT", 2, -3)
-        b:SetScript("OnClick", function() UI.SortCraftBy(i) end)
+        b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+        b:SetScript("OnClick", function(_, button) UI.SortBy(i, button) end)
         b:SetScript("OnEnter", function(self)
             local c = ColsFor(tab)[i]
             GameTooltip:SetOwner(self, "ANCHOR_TOP")
             GameTooltip:SetText("Sort by " .. (c and c.title or "this column"))
-            GameTooltip:AddLine("Click again to reverse.", 0.7, 0.7, 0.7)
+            GameTooltip:AddLine("Click again to reverse. Right-click: back to the usual order.", 0.7, 0.7, 0.7, true)
             GameTooltip:Show()
             h:SetTextColor(1, 1, 1)
         end)
@@ -1059,6 +1078,118 @@ local function FillMoverRow(row, m)
     local demand = ns.MarketStats(m.itemID)
     c[6]:SetText(demand and ("%.1f"):format(demand * 24) or "|cff808080?|r")
     row.sel:Hide()
+end
+
+------------------------------------------------------------------------
+-- 2.20.0: sort ANY list by clicking its column title. The sort value is what the cell shows
+-- (gold, counts, percents, time, names), read through a hidden probe row filled the same way.
+------------------------------------------------------------------------
+local probe
+local sortCache = setmetatable({}, { __mode = "k" })   -- data -> { t = time, tab = tab, [col] = value }
+local function SortValue(text)
+    if type(text) == "number" then return text end
+    local s = tostring(text or "")
+    -- money icons -> g/s/c, then drop colors, textures and atlases
+    s = s:gsub("|T[^|]-GoldIcon[^|]-|t", "g"):gsub("|T[^|]-SilverIcon[^|]-|t", "s"):gsub("|T[^|]-CopperIcon[^|]-|t", "c")
+    s = s:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|T.-|t", ""):gsub("|A.-|a", ""):gsub("|H.-|h", ""):gsub("|h", "")
+    s = s:gsub("^%s+", ""):gsub("%s+$", "")
+    if s == "" or s == "?" or s == "-" then return nil end
+    local neg = s:match("^%-") and -1 or 1
+    -- gold: "12g 34s 5c" (any part may be missing)
+    local g, sv, c = s:match("([%d,]+)%s*g"), s:match("(%d+)%s*s"), s:match("(%d+)%s*c")
+    if (g or sv or c) and not s:find("%a%a") then
+        return neg * ((tonumber(((g or "0"):gsub(",", ""))) or 0) * 10000 + (tonumber(sv) or 0) * 100 + (tonumber(c) or 0))
+    end
+    -- time "1:30" / "2h" / "30m" / "3d"
+    local m1, s1 = s:match("^(%d+):(%d%d)$")
+    if m1 then return tonumber(m1) * 60 + tonumber(s1) end
+    local tn, tu = s:match("^(%d+)%s*([dhm])$")
+    if tn then return tonumber(tn) * ({ d = 86400, h = 3600, m = 60 })[tu] end
+    -- a number at the start: "+18%", "1,234", "x20", "3.5"
+    local num = s:match("^[%+%-x~]?%s*([%d,]*%.?%d+)")
+    if num then return neg * (tonumber((num:gsub(",", ""))) or 0) end
+    return s:lower()
+end
+
+local function FillFor(t)
+    if t == "BAGS" then return FillBagRow
+    elseif t == "DEALS" then return ns.dealView == "BIDS" and FillBidRow or FillDealRow
+    elseif t == "SMELT" then return FillSmeltRow
+    elseif t == "MOVERS" then return FillMoverRow
+    elseif ns.extraTabs[t] and ns.extraTabs[t].fill then
+        local def = ns.extraTabs[t]
+        return function(row, d) Resolve(d); def.fill(row, d, row.cells, ItemLabel) end
+    end
+end
+
+local function CellValues(t, d, fill, now)
+    local c = sortCache[d]
+    if c and c.tab == t and now - c.t < 2 then return c end
+    c = { tab = t, t = now }
+    for _, fs in ipairs(probe.cells) do fs:SetText("") end
+    local ok = pcall(fill, probe, d)
+    if ok then for i, fs in ipairs(probe.cells) do c[i] = SortValue(fs:GetText()) end end
+    sortCache[d] = c
+    return c
+end
+
+UI.SortValue = SortValue
+function UI.GenericSort(t, list)
+    local sort = ns.S.sorts and ns.S.sorts[t]
+    if not sort or t == "CRAFT" or TEXT_TABS[t] then return list end
+    local fill = FillFor(t)
+    if not fill or #list < 2 then return list end
+    if not probe then probe = UI.MakeRow(0); probe:ClearAllPoints(); probe:Hide() end
+    local now, col, out, vals = GetTime(), sort.col, {}, {}
+    for i, d in ipairs(list) do out[i] = d; vals[d] = CellValues(t, d, fill, now) end
+    local pos = {}
+    for i, d in ipairs(list) do pos[d] = i end
+    table.sort(out, function(a, b)
+        local va, vb = vals[a][col], vals[b][col]
+        if va == vb then return pos[a] < pos[b] end
+        if va == nil then return false end          -- blanks always last
+        if vb == nil then return true end
+        local na, nb = type(va) == "number", type(vb) == "number"
+        if na ~= nb then return na end               -- numbers before words
+        if sort.desc then return va > vb else return va < vb end
+    end)
+    return out
+end
+
+-- click: sort by that column; again: reverse; right-click: back to the tab's own order
+function UI.SortBy(i, button)
+    if tab == "CRAFT" then
+        if button == "RightButton" then ns.S.craftSort = nil; offset = 0; BuildHeader(); UI.Refresh(); return end
+        return UI.SortCraftBy(i)
+    end
+    local cols = ColsFor(tab)
+    local c = cols[i]
+    if not c or (c.title or "") == "" then return end
+    ns.S.sorts = ns.S.sorts or {}
+    if button == "RightButton" then ns.S.sorts[tab] = nil
+    else
+        local cur = ns.S.sorts[tab]
+        if cur and cur.col == i then cur.desc = not cur.desc
+        else
+            -- numbers start biggest first, words A-Z: look at what the column holds
+            local desc = true
+            local fill = FillFor(tab)
+            local raw = ns.S.sorts[tab]; ns.S.sorts[tab] = nil
+            local list = ListFor(tab)
+            ns.S.sorts[tab] = raw
+            if fill and list[1] then
+                if not probe then probe = UI.MakeRow(0); probe:ClearAllPoints(); probe:Hide() end
+                for k = 1, math.min(#list, 5) do
+                    local v = CellValues(tab, list[k], fill, GetTime())[i]
+                    if v ~= nil then desc = type(v) == "number"; break end
+                end
+            end
+            ns.S.sorts[tab] = { col = i, desc = desc }
+        end
+    end
+    offset = 0
+    BuildHeader()
+    UI.Refresh()
 end
 
 local function Ago(t)

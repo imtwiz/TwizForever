@@ -47,5 +47,5 @@ assert(f.headers[1]:GetText():find("MAKE %^"), "arrow on the sorted title: " .. 
 assert(f.headerBtns[1]:IsShown(), "title clickable on Craft")
 ns.UI.SortCraftBy(1); assert(ns.S.craftSort.desc, "click again: Z-A")
 ns.UI.SortCraftBy(7); assert(ns.S.craftSort.key == "diff" and ns.S.craftSort.desc, "gain: biggest first")
-ns.UI.SetTab("DEALS"); assert(not f.headerBtns[1]:IsShown(), "only on the Craft tab")
+ns.UI.SetTab("DEALS"); assert(f.headerBtns[1]:IsShown(), "2.20.0: every tab sorts")
 L("sort ok")
