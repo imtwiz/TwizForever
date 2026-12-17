@@ -77,4 +77,12 @@ for _, row in ipairs(ns.UI._rows()) do
 end
 SlashCmdList.DEPOSITWISE("recipemax reset"); SlashCmdList.DEPOSITWISE("recipemax")
 for _, k in ipairs({ "BAGS", "DEALS", "MOVERS", "SMELT", "CRAFT", "SESSION", "AUCTIONS", "RECIPES" }) do ns.UI.SetTab(k); SIM.Advance(0.3) end
-L("tabs ok, more label: " .. (f.moreTab:GetText() or ""))
+-- 2.15.0: every tab on the bar, no More + dropdown
+assert(f.moreTab == nil, "no More + button")
+local keys = {}
+for _, b in ipairs(f.tabBar.buttons) do keys[b.key] = true end
+for _, k in ipairs({ "BRIEF", "BAGS", "DEALS", "MOVERS", "RECIPES", "QUESTS", "AUCTIONS", "UPGRADES", "SMELT", "CRAFT", "SESSION" }) do
+  assert(keys[k], "tab on the bar: " .. k)
+end
+assert(f.tabBar:GetWidth() <= f:GetWidth() - 24, ("tab bar fits: %s in %s"):format(f.tabBar:GetWidth(), f:GetWidth()))
+L(("tabs ok: %d on the bar, %d px wide in %d"):format(#f.tabBar.buttons, f.tabBar:GetWidth(), f:GetWidth()))

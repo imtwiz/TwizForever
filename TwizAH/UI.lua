@@ -5,7 +5,7 @@ ns.UI = UI
 
 local ROWS, ROW_H = 40, 22   -- rows built; how many show depends on the window height
 local visible = 16
-local WIDTH, HEIGHT = 720, 520
+local WIDTH, HEIGHT = 720, 548   -- 2.15.0: +28 for the tab row
 local frame, rows, offset, tab, selected = nil, {}, 0, "BAGS", nil
 local BuildHeader   -- defined further down; the Craft sort needs it
 local RowItem
@@ -557,9 +557,10 @@ local function CreateRows()
 end
 
 -- size-dependent bits: how many rows fit, widths of the text and filter bar
+local TOP = 28   -- 2.15.0: the tabs have their own row under the title; everything below moves down this much
 local function Layout()
     if not frame then return end
-    local top = (tab == "DEALS") and 92 or 64
+    local top = ((tab == "DEALS") and 92 or 64) + TOP
     visible = math.max(3, math.min(ROWS, math.floor((frame:GetHeight() - top - 16 - 60) / ROW_H)))
     frame.filterBar:SetWidth(frame:GetWidth() - 24)
     frame.text:SetWidth(frame:GetWidth() - 36)
@@ -569,13 +570,9 @@ end
 local function SetTab(t)
     tab = t; offset = 0
     frame.listTop:ClearAllPoints()
-    frame.listTop:SetPoint("TOPLEFT", 12, t == "DEALS" and -92 or -64)
+    frame.listTop:SetPoint("TOPLEFT", 12, (t == "DEALS" and -92 or -64) - TOP)
     frame.filterBar:SetShown(t == "DEALS")
     frame.tabBar:Select(t)
-    local inMore = false
-    for _, k in ipairs(MORE_TABS) do if k == t then inMore = true end end
-    frame.moreTab:SetText(inMore and (TabLabel(t) .. " +") or "More +")
-    frame.moreTab.selected = inMore; ns.Skin.Paint(frame.moreTab)
     frame.text:SetShown(TEXT_TABS[t] or false)
     frame.postBest:Hide(); frame.postSel:Hide(); frame.postMarg:Hide() -- in the Post menu now
     frame.postMore:SetShown(t == "BAGS")
@@ -617,7 +614,7 @@ local function Create()
     frame.closeBtn = close
     -- 2.13.0: switch to the game's own AH window
     frame.toDefault = ns.Skin.Button(frame, "Default AH", nil, 92, 22, function() if ns.ShowDefaultAH then ns.ShowDefaultAH() end end)
-    frame.toDefault:SetPoint("RIGHT", close, "LEFT", -6, 0)
+    frame.toDefault:SetPoint("RIGHT", close, "LEFT", -34, 0)   -- room for the ? button
     frame.toDefault:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
         GameTooltip:SetText("Switch to the game's Auction House window")
@@ -627,34 +624,29 @@ local function Create()
     frame.toDefault:SetScript("OnLeave", GameTooltip_Hide)
     frame.toDefault:Hide()
 
+    -- 2.15.0: every tab on one row of its own (no "More +" dropdown)
     local items = {}
     for _, k in ipairs(MAIN_TABS) do items[#items + 1] = { k, TabLabel(k) } end
+    for _, k in ipairs(MORE_TABS) do items[#items + 1] = { k, TabLabel(k) } end
     frame.tabBar = ns.Skin.Segmented(frame, items, function(k) SetTab(k) end, 26)
-    frame.tabBar:SetPoint("TOPLEFT", 92, -9)
-    frame.moreTab = ns.Skin.Button(frame, "More +", "seg", 76, 22)
-    frame.moreTab:SetPoint("LEFT", frame.tabBar, "RIGHT", 4, 0)
-    frame.moreTab.menuBelow = true
-    ns.Skin.Menu(frame.moreTab, function()
-        local list = {}
-        for _, k in ipairs(MORE_TABS) do list[#list + 1] = { TabLabel(k), function() SetTab(k) end } end
-        list[#list + 1] = { "Settings help", function() SlashCmdList.DEPOSITWISE("help") end }
-        return list
-    end)
+    frame.tabBar:SetPoint("TOPLEFT", 12, -36)
+    frame.helpBtn = ns.Skin.IconButton(frame, "?", "Settings help (/dw help)", function() SlashCmdList.DEPOSITWISE("help") end)
+    frame.helpBtn:SetPoint("RIGHT", close, "LEFT", -4, 0)
     frame.tabs = {} -- old name kept for anything that still looks
     for _, b in ipairs(frame.tabBar.buttons) do frame.tabs[b.key] = b end
 
     frame.summary = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    frame.summary:SetPoint("TOPLEFT", 14, -42)
+    frame.summary:SetPoint("TOPLEFT", 14, -42 - TOP)
     frame.summary:SetPoint("RIGHT", -14, 0)
     frame.summary:SetJustifyH("LEFT")
 
     frame.listTop = CreateFrame("Frame", nil, frame)
-    frame.listTop:SetPoint("TOPLEFT", 12, -64)
+    frame.listTop:SetPoint("TOPLEFT", 12, -64 - TOP)
     frame.listTop:SetSize(1, 1)
 
     -- category filter bar (Deals tab)
     frame.filterBar = CreateFrame("Frame", nil, frame)
-    frame.filterBar:SetPoint("TOPLEFT", 12, -60)
+    frame.filterBar:SetPoint("TOPLEFT", 12, -60 - TOP)
     frame.filterBar:SetSize(WIDTH - 24, 24)
     frame.filterButtons = {}
     local prevF
