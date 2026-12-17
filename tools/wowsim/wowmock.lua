@@ -56,6 +56,8 @@ SlashCmdList = {}
 local Stub = {}
 local function NewStub(kind, name)
     local o = { __kind = kind or "Frame", __scripts = {}, __events = {}, __shown = true, __w = 100, __h = 20, __text = "", __checked = false, __enabled = true }
+    SIM.allStubs = SIM.allStubs or {}
+    SIM.allStubs[#SIM.allStubs + 1] = o
     return setmetatable(o, Stub)
 end
 Stub.__index = function(self, k)
@@ -64,8 +66,31 @@ Stub.__index = function(self, k)
     -- unknown field: WoW methods are CamelCase; addon fields are usually lowercase -> nil
     if type(k) ~= "string" or not k:find("^%u") then return nil end
     return function(s, ...)
-        if type(k) == "string" and (k:find("^Create") or k:find("^Get")) then return NewStub("Child") end
+        if k:find("^Create") then
+            -- children remember their parent (and a font string its font) for the layout checker
+            local c = NewStub(k == "CreateFontString" and "FontString" or k == "CreateTexture" and "Texture" or "Child")
+            c.__parent = s
+            if k == "CreateFontString" then c.__font = select(3, ...) end
+            return c
+        end
+        if k:find("^Get") then return NewStub("Child") end
     end
+end
+SIM.Stub = Stub
+-- anchors, recorded for tools/wowsim/layoutcheck.lua
+function Stub.SetPoint(self, point, a, b, c, d)
+    self.__points = self.__points or {}
+    local rel, relPoint, x, y
+    if type(a) == "number" or a == nil then rel, relPoint, x, y = nil, point, a or 0, b or 0
+    elseif type(b) == "string" then rel, relPoint, x, y = a, b, c or 0, d or 0
+    else rel, relPoint, x, y = a, point, b or 0, c or 0 end
+    if type(rel) == "string" then rel = _G[rel] end
+    self.__points[point] = { rel = rel, relPoint = relPoint, x = x or 0, y = y or 0 }
+end
+function Stub.ClearAllPoints(self) self.__points = {} end
+function Stub.SetJustifyH(self, j) self.__justH = j end
+function Stub.SetAllPoints(self, rel)
+    self.__points = { TOPLEFT = { rel = rel, relPoint = "TOPLEFT", x = 0, y = 0 }, BOTTOMRIGHT = { rel = rel, relPoint = "BOTTOMRIGHT", x = 0, y = 0 } }
 end
 function Stub.RegisterEvent(self, e) self.__events[e] = true SIM.frames[self] = true end
 function Stub.UnregisterEvent(self, e) self.__events[e] = nil end
@@ -85,9 +110,9 @@ function Stub.SetFormattedText(self, f, ...) self.__text = f:format(...) end
 function Stub.GetWidth(self) return self.__w end
 function Stub.GetHeight(self) return self.__h end
 function Stub.GetSize(self) return self.__w, self.__h end
-function Stub.SetWidth(self, w) assert(type(w) == "number", "SetWidth needs number") self.__w = w end
-function Stub.SetHeight(self, h) assert(type(h) == "number", "SetHeight needs number") self.__h = h end
-function Stub.SetSize(self, w, h) assert(type(w) == "number" and type(h) == "number", "SetSize needs numbers") self.__w, self.__h = w, h end
+function Stub.SetWidth(self, w) assert(type(w) == "number", "SetWidth needs number") self.__w = w self.__wset = true end
+function Stub.SetHeight(self, h) assert(type(h) == "number", "SetHeight needs number") self.__h = h self.__hset = true end
+function Stub.SetSize(self, w, h) assert(type(w) == "number" and type(h) == "number", "SetSize needs numbers") self.__w, self.__h = w, h self.__wset, self.__hset = true, true end
 function Stub.GetStringWidth(self) return #(self.__text or "") * 6 end
 function Stub.GetStringHeight(self) return 12 end
 function Stub.GetFontString(self) self.__fs = self.__fs or NewStub("FontString") return self.__fs end

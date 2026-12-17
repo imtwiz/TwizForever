@@ -177,10 +177,11 @@ local function DetailLine(parent)
     l:SetHeight(19)
     l.icon = l:CreateTexture(nil, "ARTWORK"); l.icon:SetSize(18, 18); l.icon:SetPoint("LEFT", 2, 0)
     l.q = ns.Skin.QualityBorder(l, l.icon)
-    l.name = ns.Skin.Text(l, "small"); l.name:SetPoint("LEFT", l.icon, "RIGHT", 6, 0); l.name:SetPoint("RIGHT", -150, 0)
-    l.pct = ns.Skin.Text(l, "small"); l.pct:SetPoint("RIGHT", -100, 0); l.pct:SetJustifyH("RIGHT")
-    l.price = ns.Skin.Text(l, "small"); l.price:SetPoint("RIGHT", -28, 0); l.price:SetJustifyH("RIGHT")
-    l.lvl = ns.Skin.Text(l, "faint"); l.lvl:SetPoint("RIGHT", -2, 0); l.lvl:SetJustifyH("RIGHT")
+    -- 2.21.0: fixed columns so nothing runs into its neighbor: name | gain | price | level
+    l.lvl = ns.Skin.Text(l, "faint"); l.lvl:SetPoint("RIGHT", -2, 0); l.lvl:SetWidth(22); l.lvl:SetJustifyH("RIGHT")
+    l.price = ns.Skin.Text(l, "small"); l.price:SetPoint("RIGHT", l.lvl, "LEFT", -6, 0); l.price:SetWidth(96); l.price:SetJustifyH("RIGHT")
+    l.pct = ns.Skin.Text(l, "small"); l.pct:SetPoint("RIGHT", l.price, "LEFT", -6, 0); l.pct:SetWidth(36); l.pct:SetJustifyH("RIGHT")
+    l.name = ns.Skin.Text(l, "small"); l.name:SetPoint("LEFT", l.icon, "RIGHT", 6, 0); l.name:SetPoint("RIGHT", l.pct, "LEFT", -6, 0)
     l.hl = l:CreateTexture(nil, "HIGHLIGHT"); l.hl:SetAllPoints(); l.hl:SetColorTexture(0.94, 0.77, 0.36, 0.09)
     l.sel = l:CreateTexture(nil, "BACKGROUND"); l.sel:SetAllPoints(); l.sel:SetColorTexture(0.49, 0.77, 1.00, 0.10); l.sel:Hide()
     -- 2.16.0: hover previews in the panel; click opens the item page inside TwizAH
@@ -195,7 +196,7 @@ local function DetailLine(parent)
 end
 
 local BuildCompare, FillPanel   -- defined below
-local ALT_TOP, ALT_LINES, ALT_H = 236, 6, 19   -- 2.18.0: the other-upgrades table under the compare
+local ALT_TOP, ALT_LINES, ALT_H = 222, 6, 19   -- 2.18.0: the other-upgrades table under the compare
 local STRIP = 30   -- 2.13.0: spec + level pickers above the slots
 
 -- Cheap Upgrades' specs for your class: { {key, name}, ... }, and the one in use
@@ -326,7 +327,7 @@ local function BuildPanel(parent)
         local h = ns.Skin.Text(d, "faint"); h:SetPoint("TOPRIGHT", x, -ALT_TOP - 16); h:SetJustifyH("RIGHT"); h:SetText(txt)
     end
     local hn = ns.Skin.Text(d, "faint"); hn:SetPoint("TOPLEFT", 10, -ALT_TOP - 16); hn:SetText("OTHER UPGRADES")
-    head("GAIN", -108); head("PRICE", -36); head("LVL", -10)
+    head("GAIN", -148); head("PRICE", -40); head("LVL", -10)
     for i = 1, ALT_LINES do
         local l = DetailLine(d)
         l:SetPoint("TOPLEFT", 8, -ALT_TOP - 30 - (i - 1) * ALT_H); l:SetPoint("RIGHT", -8, 0)
@@ -346,7 +347,7 @@ local function BuildPanel(parent)
 end
 
 -- 2.18.0: side-by-side compare - what you wear vs. the upgrade, stat by stat
-local STAT_ROWS = 9
+local STAT_ROWS = 8
 local function Plain(t) t = (t or ""):gsub("|c%x%x%x%x%x%x%x%x", ""); t = t:gsub("|r", ""); return t end
 local function Cap(t) return (t:gsub("^%l", string.upper)) end
 
@@ -588,6 +589,7 @@ table.insert(ns.UI_RegisterLater, function(UI)
             { title = "Level",   w = 50,  j = "RIGHT" },
         },
         build = function(frame) return BuildPanel(frame) end,
+        headersHidden = function() return view == "SLOTS" and Loaded() end,
         list = function()
             -- by slot: the character-sheet panel; list: one row per upgrade
             local slots = view == "SLOTS" and Loaded()

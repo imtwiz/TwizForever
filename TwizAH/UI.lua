@@ -321,6 +321,7 @@ BuildHeader = function()
         if frame.headerBtns then frame.headerBtns[i]:SetShown(c ~= nil and (c.title or "") ~= "" and not TEXT_TABS[tab]) end
     end
     UI.PaintHeaders()
+    frame.__hdrHidden = false
     for _, row in ipairs(rows) do
         x = 0
         for i = 1, 9 do
@@ -674,8 +675,8 @@ local function Create()
     frame.title:SetText("|cfff0c45cTwiz|r|cff7cc4ffAH|r")   -- 2.17.0: two-tone name
     -- 2.18.0: your gold, and what your auctions bring in after the AH cut
     frame.gold = CreateFrame("Button", nil, frame)
-    frame.gold:SetPoint("LEFT", frame.title, "RIGHT", 18, 0); frame.gold:SetSize(420, 18)
-    frame.gold.text = ns.Skin.Text(frame.gold, "small"); frame.gold.text:SetPoint("LEFT")
+    frame.gold:SetPoint("LEFT", frame.title, "RIGHT", 18, 0); frame.gold:SetHeight(18)
+    frame.gold.text = ns.Skin.Text(frame.gold, "small"); frame.gold.text:SetPoint("LEFT"); frame.gold.text:SetPoint("RIGHT")
     frame.gold:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
         GameTooltip:SetText("Gold")
@@ -705,6 +706,7 @@ local function Create()
     -- 2.13.0: switch to the game's own AH window
     frame.toDefault = ns.Skin.Button(frame, "Default AH", nil, 92, 22, function() if ns.ShowDefaultAH then ns.ShowDefaultAH() end end)
     frame.toDefault:SetPoint("RIGHT", close, "LEFT", -34, 0)   -- room for the ? button
+    frame.gold:SetPoint("RIGHT", close, "LEFT", -136, 0)   -- 2.21.0: stops before Default AH and ?
     frame.toDefault:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
         GameTooltip:SetText("Switch to the game's Auction House window")
@@ -749,7 +751,7 @@ local function Create()
     local prevF
     for _, c in ipairs(ns.CATEGORIES) do
         local label = c.short or c.label
-        local b = ns.Skin.Button(frame.filterBar, label, "seg", math.max(34, #label * 6 + 14), 20)
+        local b = ns.Skin.Button(frame.filterBar, label, "seg", math.max(32, #label * 6 + 10), 20)   -- 2.21.0: fits at the narrowest window
         if prevF then b:SetPoint("LEFT", prevF, "RIGHT", 2, 0) else b:SetPoint("LEFT", 0, 0) end
         b:SetScript("OnClick", function() ns.S.dealFilter = c.key; offset = 0; UI.Refresh() end)
         frame.filterButtons[c.key] = b
@@ -818,7 +820,7 @@ local function Create()
     end
     frame.pager = CreateFrame("Frame", nil, frame)
     frame.pager:SetSize(130, 24)
-    frame.pager:SetPoint("BOTTOMRIGHT", -12, 12)
+    frame.pager:SetPoint("BOTTOMRIGHT", -26, 12)   -- 2.21.0: clear of the resize grip
     frame.pagePrev = MakeButton(frame.pager, "<", 28, function()
         offset = math.max(0, offset - visible); UI.Refresh()
     end)
@@ -947,7 +949,7 @@ local function Create()
 
     local resizing
     ns.resetSize = ns.MakeResizable(frame, ns.S, {
-        minW = 560, minH = 300, maxW = 1600, maxH = 1100, defaultW = WIDTH, defaultH = HEIGHT,
+        minW = 640, minH = 420,   -- 2.21.0: below this the tab bar and filters can't fit maxW = 1600, maxH = 1100, defaultW = WIDTH, defaultH = HEIGHT,
         onResize = function()
             if resizing then return end
             resizing = true; Layout(); UI.Refresh(); resizing = false
@@ -1447,6 +1449,17 @@ RefreshNow = function()
     UI.UpdateGold()   -- 2.18.0
     if not frame or not frame:IsShown() then return end
     local list = ListFor(tab)
+    -- 2.21.0: a tab can hide the column titles (Upgrades' slot view draws its own layout there)
+    local xd = ns.extraTabs[tab]
+    local hideH = (xd and xd.headersHidden and xd.headersHidden()) and true or false
+    if hideH ~= frame.__hdrHidden then
+        if hideH then
+            for i = 1, 9 do frame.headers[i]:Hide(); if frame.headerBtns then frame.headerBtns[i]:Hide() end end
+            frame.__hdrHidden = true
+        else
+            BuildHeader()
+        end
+    end
     -- keep the page in range when the list shrinks (posting, vendoring) or the window resizes
     local pages = math.max(1, math.ceil(#list / math.max(1, visible)))
     offset = math.max(0, math.min(offset, (pages - 1) * visible))
