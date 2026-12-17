@@ -86,7 +86,9 @@ Capture = function()
     if not ok or type(info) ~= "table" then return end
     local line = NS.safe(info.professionID)
     local name = NS.safe(info.professionName) or NS.safe(info.parentProfessionName)
-    if not line or not name then return end
+    -- 1.14.1: the game sometimes answers "profession 0, no name" while a window opens; saving that made a
+    -- blank copy of every recipe (shown twice in TwizAH's Craft tab)
+    if not line or not name or line == 0 or name == "" then return end
     local skill = NS.safe(info.skillLevel) or NS.SkillFor(line, name) or 0
 
     local okIds, ids = pcall(C_TradeSkillUI.GetAllRecipeIDs)

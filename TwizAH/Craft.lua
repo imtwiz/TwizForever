@@ -18,9 +18,11 @@ function ns.KnownRecipes()
     local list, seen = {}, {}
     local cr = CraftRouteDB and CraftRouteDB.chars and CraftRouteDB.chars[CharKey()]
     for line, p in pairs(cr and cr.profs or {}) do
-        if line ~= MINING then -- smelting has its own tab
+        -- smelting has its own tab; skip blank copies (line 0 / no name) older TwizCraft versions saved
+        if line ~= MINING and line ~= 0 and type(p) == "table" and p.name and p.name ~= "" then
             for id, r in pairs(p.recipes or {}) do
-                if r.learned and r.out and r.reagents and #r.reagents > 0 then
+                -- one recipe per product (the same thing can be saved under two IDs or ranks)
+                if r.learned and r.out and r.reagents and #r.reagents > 0 and not seen[r.out] then
                     list[#list + 1] = { id = id, name = r.name, prof = p.name, out = r.out,
                                         made = r.made or 1, reagents = r.reagents }
                     seen[r.out] = true
@@ -122,13 +124,18 @@ end
 
 function ns.CraftList()
     local rows = {}
+    -- 2.9.1: one row per product. From your bags when that's the best move (or there's no buy & craft
+    -- profit); otherwise the buy & craft row.
     for _, r in ipairs(ns.KnownRecipes()) do
         local ok, b = pcall(FromBags, r)
-        if ok and b then rows[#rows + 1] = b end
-        if not (ok and b and b.verdict == "CRAFT") then
-            local okF, f = pcall(Flip, r)
-            if okF and f then rows[#rows + 1] = f end
+        if not (ok and b) then b = nil end
+        local f
+        if not (b and b.verdict == "CRAFT") then
+            local okF, ff = pcall(Flip, r)
+            if okF and ff then f = ff end
         end
+        if f and (f.verdict == "FLIP" or not b) then rows[#rows + 1] = f
+        elseif b then rows[#rows + 1] = b end
     end
     table.sort(rows, function(a, b)
         if (a.kind == "BAGS") ~= (b.kind == "BAGS") then return a.kind == "BAGS" end

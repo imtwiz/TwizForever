@@ -32,7 +32,15 @@ end
 function NS.Char()
     local k = NS.CharKey()
     NS.db.chars[k] = NS.db.chars[k] or { profs = {} }
-    return NS.db.chars[k]
+    local c = NS.db.chars[k]
+    -- 1.14.1: drop blank profession copies saved by older versions (line 0 / no name)
+    if not c.cleaned1141 then
+        for line, p in pairs(c.profs or {}) do
+            if line == 0 or type(p) ~= "table" or not p.name or p.name == "" then c.profs[line] = nil end
+        end
+        c.cleaned1141 = true
+    end
+    return c
 end
 
 function NS.Money(c)
