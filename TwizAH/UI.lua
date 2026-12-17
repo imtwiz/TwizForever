@@ -91,7 +91,7 @@ local TABS = {
 }
 -- 2.16.0: Search first, Briefing last
 local MAIN_TABS = { "SEARCH", "BAGS", "DEALS", "MOVERS", "RECIPES", "QUESTS", "AUCTIONS" }
-local MORE_TABS = { "UPGRADES", "SMELT", "CRAFT", "SESSION", "BRIEF" }
+local MORE_TABS = { "UPGRADES", "SMELT", "CRAFT", "SESSION" }   -- 2.19.0: Briefing tab removed
 local function TabLabel(key)
     for _, t in ipairs(TABS) do if t.key == key then return t.label end end
     return key
@@ -933,7 +933,7 @@ local function Create()
             if resizing then return end
             resizing = true; Layout(); UI.Refresh(); resizing = false
         end })
-    SetTab("BRIEF")
+    SetTab("SEARCH")
 end
 
 ------------------------------------------------------------------------

@@ -81,7 +81,8 @@ for _, k in ipairs({ "BAGS", "DEALS", "MOVERS", "SMELT", "CRAFT", "SESSION", "AU
 assert(f.moreTab == nil, "no More + button")
 local keys = {}
 for _, b in ipairs(f.tabBar.buttons) do keys[b.key] = true end
-for _, k in ipairs({ "BRIEF", "BAGS", "DEALS", "MOVERS", "RECIPES", "QUESTS", "AUCTIONS", "UPGRADES", "SMELT", "CRAFT", "SESSION" }) do
+assert(not keys.BRIEF, "no Briefing tab")
+for _, k in ipairs({ "BAGS", "DEALS", "MOVERS", "RECIPES", "QUESTS", "AUCTIONS", "UPGRADES", "SMELT", "CRAFT", "SESSION" }) do
   assert(keys[k], "tab on the bar: " .. k)
 end
 assert(f.tabBar:GetWidth() <= f:GetWidth() - 24, ("tab bar fits: %s in %s"):format(f.tabBar:GetWidth(), f:GetWidth()))

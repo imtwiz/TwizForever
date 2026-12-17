@@ -25,7 +25,7 @@ AuctionHouseFrame.__shown = true
 SIM.Fire("AUCTION_HOUSE_SHOW"); SIM.Advance(2)
 local f = TwizAHFrame
 -- opens on Search; Search is the first tab, Briefing the last
-assert(f.tabBar.buttons[1].key == "SEARCH" and f.tabBar.buttons[#f.tabBar.buttons].key == "BRIEF", "tab order")
+assert(f.tabBar.buttons[1].key == "SEARCH" and f.tabBar.buttons[#f.tabBar.buttons].key == "SESSION", "tab order")
 assert(ns.extraTabs.SEARCH.__widgets[1]:IsShown(), "search page showing on open")
 -- pick a category, then search text
 local tab = ns.extraTabs.SEARCH
