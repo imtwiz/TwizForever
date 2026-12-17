@@ -84,9 +84,10 @@ local TABS = {
     { key = "SESSION", label = "Session" },
     { key = "RECIPES", label = "Recipes" },
     { key = "QUESTS",  label = "Quests" },
+    { key = "UPGRADES", label = "Upgrades" },
 }
 local MAIN_TABS = { "BRIEF", "BAGS", "DEALS", "MOVERS", "RECIPES", "QUESTS", "AUCTIONS" }
-local MORE_TABS = { "SMELT", "CRAFT", "SESSION" }
+local MORE_TABS = { "UPGRADES", "SMELT", "CRAFT", "SESSION" }
 local function TabLabel(key)
     for _, t in ipairs(TABS) do if t.key == key then return t.label end end
     return key
@@ -437,6 +438,7 @@ local function SearchAHFor(d)
         if bar.StartSearch then pcall(bar.StartSearch, bar) end
     end
 end
+ns.SearchAHFor = SearchAHFor
 
 local function CreateRows()
     for i = 1, ROWS do
