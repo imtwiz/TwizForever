@@ -126,6 +126,8 @@ local function SlotTile(parent, info)
     t.cur = t:CreateTexture(nil, "ARTWORK"); t.cur:SetSize(26, 26); t.cur:SetPoint("LEFT", 4, 0)
     t.arrow = ns.Skin.Text(t, "faint"); t.arrow:SetPoint("LEFT", t.cur, "RIGHT", 3, 0); t.arrow:SetText(">")
     t.up = t:CreateTexture(nil, "ARTWORK"); t.up:SetSize(26, 26); t.up:SetPoint("LEFT", t.arrow, "RIGHT", 3, 0)
+    t.curQ = ns.Skin.QualityBorder(t, t.cur, 2)   -- 2.14.0: rarity borders
+    t.upQ = ns.Skin.QualityBorder(t, t.up, 2)
     t.top = ns.Skin.Text(t, "small"); t.top:SetPoint("TOPLEFT", t.up, "TOPRIGHT", 6, 1); t.top:SetPoint("RIGHT", -4, 0)
     t.bottom = ns.Skin.Text(t, "faint"); t.bottom:SetPoint("BOTTOMLEFT", t.up, "BOTTOMRIGHT", 6, -1); t.bottom:SetPoint("RIGHT", -4, 0)
     t.hl = t:CreateTexture(nil, "BACKGROUND", nil, 1); t.hl:SetAllPoints(); t.hl:SetColorTexture(0.94, 0.77, 0.36, 0.12); t.hl:Hide()
@@ -152,15 +154,17 @@ end
 local function FillTile(t, list)
     t.cur:SetTexture(GetInventoryItemTexture("player", t.slotID) or 136526)
     t.cur:SetDesaturated(false)
+    t.curQ:SetQuality(GetInventoryItemQuality and GetInventoryItemQuality("player", t.slotID) or ns.Skin.QualityOf(GetInventoryItemLink("player", t.slotID)))
     local best = list and list[1]
     t.best, t.count = best, list and #list or 0
     if best then
         t.up:SetTexture(best.icon or 134400); t.up:Show(); t.arrow:Show()
+        t.upQ:SetQuality(ns.Skin.QualityOf(best.link))
         t.top:SetText(("|cff8fe08f+%d%%|r  %s"):format(math.floor((best.pct or 0) + 0.5), Money(best.price)))
         local more = t.count > 1 and (" |cff7c838d(+%d)|r"):format(t.count - 1) or ""
         t.bottom:SetText((best.name or "") .. more)
     else
-        t.up:Hide(); t.arrow:Hide()
+        t.up:Hide(); t.arrow:Hide(); t.upQ:SetQuality(nil)
         t.top:SetText("|cff9aa1ab" .. t.label .. "|r")
         t.bottom:SetText("no upgrade")
     end
@@ -171,6 +175,7 @@ local function DetailLine(parent)
     local l = CreateFrame("Button", nil, parent)
     l:SetHeight(22)
     l.icon = l:CreateTexture(nil, "ARTWORK"); l.icon:SetSize(18, 18); l.icon:SetPoint("LEFT", 2, 0)
+    l.q = ns.Skin.QualityBorder(l, l.icon)
     l.name = ns.Skin.Text(l, "small"); l.name:SetPoint("LEFT", l.icon, "RIGHT", 6, 0); l.name:SetPoint("RIGHT", -150, 0)
     l.pct = ns.Skin.Text(l, "small"); l.pct:SetPoint("RIGHT", -100, 0); l.pct:SetJustifyH("RIGHT")
     l.price = ns.Skin.Text(l, "small"); l.price:SetPoint("RIGHT", -28, 0); l.price:SetJustifyH("RIGHT")
@@ -352,6 +357,7 @@ local function FillPanel()
         l.data = u
         if u then
             l.icon:SetTexture(u.icon or 134400)
+            l.q:SetQuality(ns.Skin.QualityOf(u.link))
             l.name:SetText((u.link or u.name or "?") .. (u.other and (" |cff9aa1ab+ " .. u.other .. "|r") or ""))
             l.pct:SetText(("|cff8fe08f+%d%%|r"):format(math.floor((u.pct or 0) + 0.5)))
             l.price:SetText(Money(u.price))

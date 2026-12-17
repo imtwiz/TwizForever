@@ -264,3 +264,57 @@ function Skin.Tag(parent)
     end
     return t
 end
+
+------------------------------------------------------------------------
+-- 2.14.0: item quality border - a thin frame around an icon in the item's rarity color
+-- (gray, white, green, blue, purple, orange...). border:SetQuality(q) - nil hides it.
+------------------------------------------------------------------------
+function Skin.QualityBorder(parent, icon, thick)
+    thick = thick or 1
+    local b = { edges = {} }
+    for i, side in ipairs({ "TOP", "BOTTOM", "LEFT", "RIGHT" }) do
+        local t = parent:CreateTexture(nil, "OVERLAY", nil, 7)
+        t:SetColorTexture(1, 1, 1, 1)
+        if side == "TOP" then
+            t:SetPoint("BOTTOMLEFT", icon, "TOPLEFT", -thick, 0); t:SetPoint("BOTTOMRIGHT", icon, "TOPRIGHT", thick, 0); t:SetHeight(thick)
+        elseif side == "BOTTOM" then
+            t:SetPoint("TOPLEFT", icon, "BOTTOMLEFT", -thick, 0); t:SetPoint("TOPRIGHT", icon, "BOTTOMRIGHT", thick, 0); t:SetHeight(thick)
+        elseif side == "LEFT" then
+            t:SetPoint("TOPRIGHT", icon, "TOPLEFT", 0, 0); t:SetPoint("BOTTOMRIGHT", icon, "BOTTOMLEFT", 0, 0); t:SetWidth(thick)
+        else
+            t:SetPoint("TOPLEFT", icon, "TOPRIGHT", 0, 0); t:SetPoint("BOTTOMLEFT", icon, "BOTTOMRIGHT", 0, 0); t:SetWidth(thick)
+        end
+        t:Hide()
+        b.edges[i] = t
+    end
+    function b:SetQuality(q)
+        if self.q == q then return end
+        self.q = q
+        if type(q) ~= "number" or q < 0 then
+            for _, t in ipairs(self.edges) do t:Hide() end
+            return
+        end
+        local r, g, bl
+        if C_Item and C_Item.GetItemQualityColor then r, g, bl = C_Item.GetItemQualityColor(q) end
+        if not r and ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[q] then
+            local c = ITEM_QUALITY_COLORS[q]; r, g, bl = c.r, c.g, c.b
+        end
+        r, g, bl = r or 1, g or 1, bl or 1
+        for _, t in ipairs(self.edges) do t:SetColorTexture(r, g, bl, 0.95); t:Show() end
+    end
+    return b
+end
+
+-- the quality of an item ID or link (nil while the game hasn't loaded it)
+function Skin.QualityOf(item)
+    if not item then return nil end
+    if type(item) == "number" then
+        if NS.ItemQuality then return NS.ItemQuality(item) end
+        return C_Item.GetItemQualityByID and C_Item.GetItemQualityByID(item)
+    end
+    if type(item) == "string" then
+        local q = C_Item.GetItemQualityByID and C_Item.GetItemQualityByID(item)
+        if q then return q end
+        return select(3, C_Item.GetItemInfo(item))
+    end
+end

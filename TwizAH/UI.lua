@@ -8,6 +8,7 @@ local visible = 16
 local WIDTH, HEIGHT = 720, 520
 local frame, rows, offset, tab, selected = nil, {}, 0, "BAGS", nil
 local BuildHeader   -- defined further down; the Craft sort needs it
+local RowItem
 
 local BAG_COLS = {
     { key = "item",    title = "Item",       w = 230, j = "LEFT" },
@@ -523,6 +524,7 @@ local function CreateRows()
         line:SetColorTexture(0.137, 0.153, 0.180, 1)
         row.icon = row:CreateTexture(nil, "ARTWORK")
         row.icon:SetSize(18, 18); row.icon:SetPoint("LEFT", 2, 0)
+        row.qborder = ns.Skin.QualityBorder(row, row.icon)   -- 2.14.0: rarity color around the icon
         row.cells = {}
         for c = 1, 9 do
             local fs = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
@@ -866,6 +868,15 @@ end
 ------------------------------------------------------------------------
 -- Refresh
 ------------------------------------------------------------------------
+-- the item a row is about (ID or link), for its rarity border
+RowItem = function(t, d)
+    if type(d) ~= "table" then return nil end
+    if t == "CRAFT" and d.r then return d.r.out end
+    if t == "SMELT" then return d.bar or d.itemID end
+    if d.kind == "BID" and d.itemID then return d.itemID end
+    return d.link or d.itemID
+end
+
 local function FillBagRow(row, it)
     Resolve(it)
     local r = it.result or {}
@@ -1256,6 +1267,8 @@ RefreshNow = function()
                 row.sel:Hide()
                 ns.extraTabs[tab].fill(row, data, row.cells, ItemLabel)
             else FillMoverRow(row, data) end
+            -- 2.14.0: the item's rarity as a colored border around its icon
+            if row.qborder then row.qborder:SetQuality(ns.Skin.QualityOf(RowItem(tab, data))) end
             if not row:IsShown() then row:Show() end
         else
             if row:IsShown() then row:Hide() end
