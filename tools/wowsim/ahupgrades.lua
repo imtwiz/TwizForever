@@ -1,5 +1,7 @@
 -- TwizAH 2.10.0: Upgrades tab shows Cheap Upgrades' own results; turn-on button when it's off
 local L = function(s) SIM.log[#SIM.log + 1] = s end
+GetInventoryItemTexture = GetInventoryItemTexture or function(_, s) return 100 + s end
+GetInventoryItemLink = GetInventoryItemLink or function() return nil end
 local G, S_ = 10000, 100
 local enabled, reloaded = nil, false
 C_AddOns = C_AddOns or {}
@@ -15,8 +17,8 @@ local tab = ns.extraTabs.UPGRADES
 assert(tab, "Upgrades tab registered")
 -- Cheap Upgrades off: says so, the button turns it on and reloads
 local s = tab.summary(); L("off: " .. s); assert(s:find("turned off"), "off message")
-assert(tab.buttons[2].label() == "Turn On Cheap Upgrades")
-tab.buttons[2].onClick()
+assert(tab.buttons[3].label() == "Turn On Cheap Upgrades")
+tab.buttons[3].onClick()
 assert(enabled and enabled[1] == "CheapUpgrades" and reloaded, "turned on + reload")
 -- Cheap Upgrades on with results
 cuLoaded = true
@@ -30,7 +32,7 @@ CheapUpgrades = {
 local rows = ns.UpgradeRows()
 assert(#rows == 2 and rows[1].slot == "Chest" and rows[2].slot == "Weapons" and rows[2].other == "Dagger", "rows")
 s = tab.summary(); L("on: " .. s); assert(s:find("2 cheap upgrades for Feral %(cat%)") and s:find("25g"), "summary")
-assert(tab.buttons[2].label() == "Cheap Upgrades window")
+assert(tab.buttons[3].label() == "Cheap Upgrades window")
 -- click: searches the AH for it
 local searched
 ns.SearchAHFor = function(d) searched = d.name end
@@ -39,4 +41,27 @@ tab.onClick(rows[1]); assert(searched == "Wild Leather Vest", "searched")
 -- the tab draws
 ns.UI.Show(); ns.UI.SetTab("UPGRADES"); ns.UI.Refresh()
 SlashCmdList.DEPOSITWISE("upgrades")
+-- 2.11.0: by slot
+CheapUpgrades.results[3] = { link = "[Ring A]", name = "Ring A", equipLoc = "INVTYPE_FINGER", pct = 5, price = 2 * G }
+CheapUpgrades.results[4] = { link = "[Vest B]", name = "Vest B", equipLoc = "INVTYPE_CHEST", pct = 9, price = 1 * G }
+local by = ns.UpgradesBySlot()
+assert(by[5] and #by[5] == 2 and by[5][1].name == "Wild Leather Vest", "chest: 2 options, best first")
+assert(by[16] and by[16][1].other == "Dagger", "weapon pair on main hand")
+assert(by[11] and by[12], "a ring shows on both ring slots")
+ns.UI.SetTab("UPGRADES"); ns.UI.Refresh(); SIM.Advance(1)
+local list = ns.extraTabs.UPGRADES.list()
+assert(#list == 0, "slot view: no list rows")
+local panel = ns.extraTabs.UPGRADES.__widgets[1]
+assert(panel and panel:IsShown(), "slot panel shown")
+L("slot tiles: " .. #panel.tiles)
+assert(#panel.tiles == 17, "17 slots")
+-- the biggest upgrade's slot is shown first (chest, +18%)
+local d = panel.detail
+assert(d.title:GetText():find("Chest %- 2 upgrades"), "detail: " .. tostring(d.title:GetText()))
+-- list view toggle
+ns.extraTabs.UPGRADES.buttons[1].onClick()
+assert(#ns.extraTabs.UPGRADES.list() == 4 and not panel:IsShown(), "list view")
+ns.extraTabs.UPGRADES.buttons[1].onClick()
+-- leaving the tab hides the panel
+ns.UI.SetTab("DEALS"); assert(not panel:IsShown(), "panel hidden on other tabs")
 L("ok")

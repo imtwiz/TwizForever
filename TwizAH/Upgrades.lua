@@ -1,4 +1,4 @@
--- TwizAH 2.10.0: Upgrades tab - cheap gear upgrades for your spec, from the Cheap Upgrades addon.
+-- TwizAH 2.10.0/2.11.0: Upgrades tab (2.11.0: by-slot layout) - cheap gear upgrades for your spec, from the Cheap Upgrades addon.
 --
 -- Cheap Upgrades (by KanIkkeKodeUI, All Rights Reserved) does all the scoring - stat weights for your
 -- spec, Pawn, weapon pairs. TwizAH only shows the list it already worked out (CheapUpgrades.results)
@@ -60,6 +60,219 @@ local function Rows()
 end
 ns.UpgradeRows = Rows
 
+------------------------------------------------------------------------
+-- 2.11.0: by slot - a character-sheet layout (TwizAH's own design): every gear slot shows what you
+-- wear and its best upgrade; click a slot to list every upgrade for it on the right.
+------------------------------------------------------------------------
+local LEFT_SLOTS  = { { 1, "Head" }, { 2, "Neck" }, { 3, "Shoulder" }, { 15, "Back" }, { 5, "Chest" }, { 9, "Wrist" } }
+local RIGHT_SLOTS = { { 10, "Hands" }, { 6, "Waist" }, { 7, "Legs" }, { 8, "Feet" }, { 11, "Ring" }, { 12, "Ring" },
+                      { 13, "Trinket" }, { 14, "Trinket" } }
+local WEAPON_SLOTS = { { 16, "Main hand" }, { 17, "Off hand" }, { 18, "Ranged" } }
+local EQUIP_SLOT = {
+    INVTYPE_HEAD = 1, INVTYPE_NECK = 2, INVTYPE_SHOULDER = 3, INVTYPE_CLOAK = 15, INVTYPE_CHEST = 5, INVTYPE_ROBE = 5,
+    INVTYPE_WRIST = 9, INVTYPE_HAND = 10, INVTYPE_WAIST = 6, INVTYPE_LEGS = 7, INVTYPE_FEET = 8, INVTYPE_FINGER = 11,
+    INVTYPE_TRINKET = 13, INVTYPE_WEAPON = 16, INVTYPE_2HWEAPON = 16, INVTYPE_WEAPONMAINHAND = 16,
+    INVTYPE_WEAPONOFFHAND = 17, INVTYPE_HOLDABLE = 17, INVTYPE_SHIELD = 17, INVTYPE_RANGED = 18, INVTYPE_RANGEDRIGHT = 18,
+    INVTYPE_THROWN = 18, INVTYPE_RELIC = 18,
+}
+local PAIRED = { [11] = 12, [13] = 14 }
+
+-- upgrades per inventory slot, best first (Cheap Upgrades' order)
+function ns.UpgradesBySlot()
+    local cu = CU()
+    local by = {}
+    if not cu then return by end
+    local results = (cu.altMode and cu.view and cu.view.results) or cu.results or {}
+    for _, r in ipairs(results) do
+        if type(r) == "table" then
+            local slot
+            if r.pair then slot = 16
+            elseif type(r.slot) == "number" and r.slot >= 1 and r.slot <= 19 then slot = r.slot
+            else slot = EQUIP_SLOT[r.equipLoc or ""] end
+            if slot then
+                local row = { pct = r.pct, price = r.price or r.cost, raw = r }
+                if r.pair and r.main then
+                    row.link, row.name, row.icon, row.reqLevel = r.main.link, r.main.name, r.main.icon, r.main.reqLevel
+                    row.other = r.off and (r.off.name or r.off.link)
+                else
+                    row.link, row.name, row.icon, row.reqLevel = r.link, r.name, r.icon, r.reqLevel
+                end
+                if not row.icon and row.link then local ok, _, _, _, _, ic = pcall(C_Item.GetItemInfoInstant, row.link); if ok then row.icon = ic end end
+                by[slot] = by[slot] or {}
+                table.insert(by[slot], row)
+                -- rings and trinkets fit either slot: show them on both
+                if PAIRED[slot] and not (type(r.slot) == "number") then
+                    by[PAIRED[slot]] = by[PAIRED[slot]] or {}
+                    table.insert(by[PAIRED[slot]], row)
+                end
+            end
+        end
+    end
+    return by
+end
+
+local view = "SLOTS"   -- or "LIST"
+local picked = nil     -- inventory slot shown on the right
+local panel
+
+local function Money(c) return c and ns.Money(c) or "" end
+
+local function SlotTile(parent, info)
+    local slotID, label = info[1], info[2]
+    local t = CreateFrame("Button", nil, parent, "BackdropTemplate")
+    ns.Skin.Card(t)
+    t:SetHeight(34)
+    t.slotID, t.label = slotID, label
+    t.cur = t:CreateTexture(nil, "ARTWORK"); t.cur:SetSize(26, 26); t.cur:SetPoint("LEFT", 4, 0)
+    t.arrow = ns.Skin.Text(t, "faint"); t.arrow:SetPoint("LEFT", t.cur, "RIGHT", 3, 0); t.arrow:SetText(">")
+    t.up = t:CreateTexture(nil, "ARTWORK"); t.up:SetSize(26, 26); t.up:SetPoint("LEFT", t.arrow, "RIGHT", 3, 0)
+    t.top = ns.Skin.Text(t, "small"); t.top:SetPoint("TOPLEFT", t.up, "TOPRIGHT", 6, 1); t.top:SetPoint("RIGHT", -4, 0)
+    t.bottom = ns.Skin.Text(t, "faint"); t.bottom:SetPoint("BOTTOMLEFT", t.up, "BOTTOMRIGHT", 6, -1); t.bottom:SetPoint("RIGHT", -4, 0)
+    t.hl = t:CreateTexture(nil, "BACKGROUND", nil, 1); t.hl:SetAllPoints(); t.hl:SetColorTexture(0.94, 0.77, 0.36, 0.12); t.hl:Hide()
+    t:SetScript("OnClick", function(self) picked = self.slotID; ns.UI.Refresh() end)
+    t:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        local best = self.best
+        if best and best.link then
+            GameTooltip:SetHyperlink(best.link)
+            GameTooltip:AddLine(" ")
+            GameTooltip:AddLine(("Best upgrade for your %s: +%d%% for %s."):format(self.label:lower(), math.floor((best.pct or 0) + 0.5), Money(best.price)), 0.4, 1, 0.4, true)
+            if self.count and self.count > 1 then GameTooltip:AddLine(("%d options - click to see them all."):format(self.count), 0.7, 0.7, 0.7) end
+        else
+            if GetInventoryItemLink("player", self.slotID) then GameTooltip:SetInventoryItem("player", self.slotID)
+            else GameTooltip:SetText(self.label) end
+            GameTooltip:AddLine("No cheaper upgrade on the AH for this slot right now.", 0.7, 0.7, 0.7, true)
+        end
+        GameTooltip:Show()
+    end)
+    t:SetScript("OnLeave", GameTooltip_Hide)
+    return t
+end
+
+local function FillTile(t, list)
+    t.cur:SetTexture(GetInventoryItemTexture("player", t.slotID) or 136526)
+    t.cur:SetDesaturated(false)
+    local best = list and list[1]
+    t.best, t.count = best, list and #list or 0
+    if best then
+        t.up:SetTexture(best.icon or 134400); t.up:Show(); t.arrow:Show()
+        t.top:SetText(("|cff8fe08f+%d%%|r  %s"):format(math.floor((best.pct or 0) + 0.5), Money(best.price)))
+        local more = t.count > 1 and (" |cff7c838d(+%d)|r"):format(t.count - 1) or ""
+        t.bottom:SetText((best.name or "") .. more)
+    else
+        t.up:Hide(); t.arrow:Hide()
+        t.top:SetText("|cff9aa1ab" .. t.label .. "|r")
+        t.bottom:SetText("no upgrade")
+    end
+    t.hl:SetShown(picked == t.slotID)
+end
+
+local function DetailLine(parent)
+    local l = CreateFrame("Button", nil, parent)
+    l:SetHeight(22)
+    l.icon = l:CreateTexture(nil, "ARTWORK"); l.icon:SetSize(18, 18); l.icon:SetPoint("LEFT", 2, 0)
+    l.name = ns.Skin.Text(l, "small"); l.name:SetPoint("LEFT", l.icon, "RIGHT", 6, 0); l.name:SetPoint("RIGHT", -150, 0)
+    l.pct = ns.Skin.Text(l, "small"); l.pct:SetPoint("RIGHT", -100, 0); l.pct:SetJustifyH("RIGHT")
+    l.price = ns.Skin.Text(l, "small"); l.price:SetPoint("RIGHT", -28, 0); l.price:SetJustifyH("RIGHT")
+    l.lvl = ns.Skin.Text(l, "faint"); l.lvl:SetPoint("RIGHT", -2, 0); l.lvl:SetJustifyH("RIGHT")
+    l.hl = l:CreateTexture(nil, "HIGHLIGHT"); l.hl:SetAllPoints(); l.hl:SetColorTexture(1, 1, 1, 0.06)
+    l:SetScript("OnEnter", function(self)
+        if not self.data then return end
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        if self.data.link then GameTooltip:SetHyperlink(self.data.link) end
+        if self.data.other then GameTooltip:AddLine("Weapon pair with " .. self.data.other .. ".", 1, 1, 1, true) end
+        GameTooltip:AddLine("Click to find it on the AH.", 0.6, 0.6, 0.6)
+        GameTooltip:Show()
+    end)
+    l:SetScript("OnLeave", GameTooltip_Hide)
+    l:SetScript("OnClick", function(self)
+        if not self.data then return end
+        if not ns.ahOpen then ns.Print("Open the Auction House first."); return end
+        ns.SearchAHFor({ name = self.data.name or (self.data.link and C_Item.GetItemInfo(self.data.link)) })
+    end)
+    return l
+end
+
+local DETAIL_LINES = 12
+local function BuildPanel(parent)
+    panel = CreateFrame("Frame", nil, parent)
+    panel:SetPoint("TOPLEFT", parent.listTop or parent, "TOPLEFT", 0, 0)
+    panel:SetPoint("BOTTOMRIGHT", parent, "BOTTOMRIGHT", -12, 46)
+    panel.tiles = {}
+    local W = 196
+    local function column(slots, x)
+        for i, info in ipairs(slots) do
+            local t = SlotTile(panel, info)
+            t:SetWidth(W)
+            t:SetPoint("TOPLEFT", x, -(i - 1) * 36)
+            panel.tiles[#panel.tiles + 1] = t
+        end
+    end
+    column(LEFT_SLOTS, 0)
+    column(RIGHT_SLOTS, W + 6)
+    for i, info in ipairs(WEAPON_SLOTS) do
+        local t = SlotTile(panel, info)
+        t:SetWidth(math.floor((W * 2 + 6 - 12) / 3))
+        t:SetPoint("TOPLEFT", (i - 1) * (math.floor((W * 2 + 6 - 12) / 3) + 6), -8 * 36 - 6)
+        panel.tiles[#panel.tiles + 1] = t
+    end
+    -- right: the picked slot's upgrades
+    local d = CreateFrame("Frame", nil, panel, "BackdropTemplate")
+    ns.Skin.Card(d)
+    d:SetPoint("TOPLEFT", W * 2 + 18, 0)
+    d:SetPoint("BOTTOMRIGHT", 0, 0)
+    d.title = ns.Skin.Text(d, "title"); d.title:SetPoint("TOPLEFT", 10, -8); d.title:SetPoint("RIGHT", -10, 0)
+    d.wearing = ns.Skin.Text(d, "muted"); d.wearing:SetPoint("TOPLEFT", d.title, "BOTTOMLEFT", 0, -4); d.wearing:SetPoint("RIGHT", -10, 0)
+    d.lines = {}
+    for i = 1, DETAIL_LINES do
+        local l = DetailLine(d)
+        l:SetPoint("TOPLEFT", 8, -46 - (i - 1) * 22); l:SetPoint("RIGHT", -8, 0)
+        d.lines[i] = l
+    end
+    d.empty = ns.Skin.Text(d, "faint"); d.empty:SetPoint("TOPLEFT", 10, -50); d.empty:SetPoint("RIGHT", -10, 0); d.empty:SetWordWrap(true)
+    panel.detail = d
+    panel:Hide()
+    return { panel }
+end
+
+local SLOT_NAME = {}
+for _, g in ipairs({ LEFT_SLOTS, RIGHT_SLOTS, WEAPON_SLOTS }) do for _, s in ipairs(g) do SLOT_NAME[s[1]] = s[2] end end
+
+local function FillPanel()
+    if not panel then return end
+    local by = ns.UpgradesBySlot()
+    if not picked then
+        -- start on the slot with the biggest upgrade
+        local best, bestPct = nil, -1
+        for slot, list in pairs(by) do if list[1] and (list[1].pct or 0) > bestPct then best, bestPct = slot, list[1].pct or 0 end end
+        picked = best or 1
+    end
+    for _, t in ipairs(panel.tiles) do FillTile(t, by[t.slotID]) end
+    local d = panel.detail
+    local list = by[picked] or {}
+    d.title:SetText((SLOT_NAME[picked] or "Slot") .. (#list > 0 and (" - %d upgrade%s"):format(#list, #list == 1 and "" or "s") or ""))
+    local link = GetInventoryItemLink("player", picked)
+    d.wearing:SetText("Wearing: " .. (link or "|cff7c838dnothing|r"))
+    local me = UnitLevel("player") or 1
+    for i, l in ipairs(d.lines) do
+        local u = list[i]
+        l.data = u
+        if u then
+            l.icon:SetTexture(u.icon or 134400)
+            l.name:SetText((u.link or u.name or "?") .. (u.other and (" |cff9aa1ab+ " .. u.other .. "|r") or ""))
+            l.pct:SetText(("|cff8fe08f+%d%%|r"):format(math.floor((u.pct or 0) + 0.5)))
+            l.price:SetText(Money(u.price))
+            l.lvl:SetText(u.reqLevel and ((u.reqLevel > me and "|cffffb066" or "") .. u.reqLevel .. (u.reqLevel > me and "|r" or "")) or "")
+            l:Show()
+        else
+            l:Hide()
+        end
+    end
+    d.empty:SetShown(#list == 0)
+    d.empty:SetText("No cheaper upgrade for this slot on the AH right now. Run a Full AH Scan, or raise the max price in the Cheap Upgrades window.")
+end
+ns.FillUpgradePanel = FillPanel
+
 local function TurnOnAndReload()
     local enable = (C_AddOns and C_AddOns.EnableAddOn) or EnableAddOn
     if not enable then ns.Print("Turn on Cheap Upgrades in the AddOns list, then /reload."); return end
@@ -79,7 +292,14 @@ table.insert(ns.UI_RegisterLater, function(UI)
             { title = "Price",   w = 95,  j = "RIGHT" },
             { title = "Level",   w = 50,  j = "RIGHT" },
         },
-        list = function() return Rows() end,
+        build = function(frame) return BuildPanel(frame) end,
+        list = function()
+            -- by slot: the character-sheet panel; list: one row per upgrade
+            local slots = view == "SLOTS" and Loaded()
+            if panel then panel:SetShown(slots) end   -- list() only runs while this tab is showing
+            if slots then FillPanel(); return {} end
+            return Rows()
+        end,
         fill = function(row, d, c, ItemLabel)
             if d.icon then row.icon:SetTexture(d.icon) end
             local label = d.link or d.name or "?"
@@ -125,6 +345,10 @@ table.insert(ns.UI_RegisterLater, function(UI)
                 type(budget) == "number" and budget > 0 and (" (up to %s each)"):format(ns.Money(budget)) or "")
         end,
         buttons = {
+            { text = "List view", width = 90,
+              onClick = function() view = (view == "SLOTS") and "LIST" or "SLOTS" end,
+              label = function() return view == "SLOTS" and "List view" or "Slot view" end,
+              tooltip = function() GameTooltip:SetText("Switch between the gear-slot layout and a plain list.") end },
             { text = "Full AH Scan", width = 110, onClick = function() ns.StartFullScan() end,
               tooltip = function() GameTooltip:SetText("One full AH scan feeds TwizAH and Cheap Upgrades (it reads the scan by itself).") end },
             { text = "Turn On Cheap Upgrades", width = 190, kind = "primary",

@@ -1100,11 +1100,14 @@ end
 -- Many events ask for a redraw; draw at most ~10 times a second and only while visible.
 local refreshQueued, lastRefresh = false, -1
 local RefreshNow
+-- 2.11.0: while a scan runs, results arrive constantly - redraw the list at most twice a second
+-- (it used to redraw up to 10x a second and the rows flickered)
 function UI.Refresh()
     if not frame or not frame:IsShown() then return end
     if refreshQueued then return end
     refreshQueued = true
-    local wait = math.max(0, 0.1 - (GetTime() - lastRefresh))
+    local gap = (ns.scanning or ns.fullScanProcessing) and 0.5 or 0.1
+    local wait = math.max(0, gap - (GetTime() - lastRefresh))
     C_Timer.After(wait, function()
         refreshQueued = false
         lastRefresh = GetTime()
@@ -1131,6 +1134,18 @@ RefreshNow = function()
     for i, row in ipairs(rows) do
         local data = (i <= visible) and list[i + offset] or nil
         row.data = data
+        if not row.__steady then
+            -- 2.11.0: a cell or icon only redraws when its text or texture really changes
+            row.__steady = true
+            for _, fs in ipairs(row.cells or {}) do
+                local set = fs.SetText
+                fs.SetText = function(self, t) if self.__t ~= t then self.__t = t; set(self, t) end end
+            end
+            if row.icon then
+                local tex = row.icon.SetTexture
+                row.icon.SetTexture = function(self, t) if self.__tex ~= t then self.__tex = t; tex(self, t) end end
+            end
+        end
         if data then
             if tab == "BAGS" then FillBagRow(row, data)
             elseif tab == "DEALS" then FillDealRow(row, data)
@@ -1142,9 +1157,9 @@ RefreshNow = function()
                 row.sel:Hide()
                 ns.extraTabs[tab].fill(row, data, row.cells, ItemLabel)
             else FillMoverRow(row, data) end
-            row:Show()
+            if not row:IsShown() then row:Show() end
         else
-            row:Hide()
+            if row:IsShown() then row:Hide() end
         end
     end
 
@@ -1272,6 +1287,16 @@ RefreshNow = function()
         local left = ns.FullScanCooldownLeft()
         local cd = left > 0 and ("  |  next full scan in %d:%02d"):format(left / 60, left % 60) or "  |  full scan ready"
         frame.status:SetText((ns.fullScanStatus or "Run a full scan to find deals.") .. cd)
+    end
+end
+
+-- just the status line (full scan progress), without touching the list
+function UI.RefreshStatus()
+    if not frame or not frame:IsShown() or not frame.status then return end
+    if tab == "DEALS" or tab == "MOVERS" or tab == "BRIEF" then
+        local left = ns.FullScanCooldownLeft()
+        local cd = left > 0 and ("  |  next full scan in %d:%02d"):format(left / 60, left % 60) or "  |  full scan ready"
+        frame.status:SetText((ns.fullScanStatus or "") .. cd)
     end
 end
 

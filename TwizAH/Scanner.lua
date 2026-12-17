@@ -521,6 +521,7 @@ end
 
 -- AH closed mid-scan: the data is gone, so throw the partial scan away
 function ns.AbortFullScan(reason)
+    ns.fullScanProcessing = false
     if fullScanPending then
         fullScanPending = false
         ns.db.lastFullScan = ns.fullScanPrevious or ns.db.lastFullScan
@@ -955,8 +956,9 @@ local function ProcessReplicate()
     local getInfo = C_AuctionHouse.GetReplicateItemInfo
     local clock = debugprofilestop
     local BUDGET = 10           -- ms of work per frame, so the game never stutters while it chews through the scan
+    ns.fullScanProcessing = true
     ticker = C_Timer.NewTicker(0.01, function()
-        if not ns.ahOpen then return ns.AbortFullScan("the Auction House was closed.") end
+        if not ns.ahOpen then ns.fullScanProcessing = false; return ns.AbortFullScan("the Auction House was closed.") end
         ticks = ticks + 1
         local start = clock and clock()
         local stop = clock and total or math.min(total, i + 2000)
@@ -990,9 +992,11 @@ local function ProcessReplicate()
             i = i + 1
         end
         ns.fullScanStatus = ("Processing %d / %d auctions..."):format(i, total)
-        if ticks % 10 == 0 then ns.UI.Refresh() end
+        -- 2.11.0: only the progress line changes while processing - don't redraw the whole list (it flickered)
+        if ticks % 10 == 0 then ns.UI.RefreshStatus() end
         if i >= total then
             ticker:Cancel()
+            ns.fullScanProcessing = false
             ns.processingTicker = nil
             ns.fullScanFailed = nil
             if total == 0 then
