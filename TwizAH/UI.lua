@@ -1683,6 +1683,8 @@ function UI.SetTab(t)
     if not frame then Create() end
     SetTab(t)
 end
+function UI.CurrentTab() return tab end
+function UI.IsOpen() return frame ~= nil and frame:IsShown() end
 
 function UI.Show()
     if not frame then Create() end

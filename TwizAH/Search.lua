@@ -254,3 +254,36 @@ ev:SetScript("OnEvent", function(_, event)
     if event == "AUCTION_HOUSE_CLOSED" then state.busy = false; return end
     Collect()
 end)
+
+------------------------------------------------------------------------
+-- 2.22.0: shift-click an item anywhere (bags, chat, quest log, tooltips...) while TwizAH's Search
+-- page is up: its name goes in the search box and the search runs.
+------------------------------------------------------------------------
+function ns.SearchForLink(link)
+    if type(link) ~= "string" or not link:find("|Hitem:") then return false end
+    if not (box and ns.ahOpen and ns.UI.IsOpen() and ns.UI.CurrentTab() == "SEARCH") then return false end
+    local name = link:match("|h%[(.-)%]|h") or C_Item.GetItemInfo(link)
+    if not name or name == "" then return false end
+    if ns.ItemPageShown and ns.ItemPageShown() then ns.CloseItemPage() end
+    state.text, state.cat, state.sub = name, nil, nil   -- the item may be outside the picked category
+    box:SetText(name); box:ClearFocus()
+    ns.RunSearch()
+    return true
+end
+
+do
+    -- the same click can reach more than one of these hooks: act once
+    local last, lastT = nil, 0
+    local function OnLink(link)
+        local now = GetTime()
+        if link == last and now - lastT < 0.3 then return end
+        if ns.SearchForLink(link) then last, lastT = link, now end
+    end
+    if ChatEdit_InsertLink then hooksecurefunc("ChatEdit_InsertLink", OnLink) end
+    if ChatFrameUtil and ChatFrameUtil.InsertLink then hooksecurefunc(ChatFrameUtil, "InsertLink", OnLink) end
+    if HandleModifiedItemClick then
+        hooksecurefunc("HandleModifiedItemClick", function(link)
+            if (IsModifiedClick and IsModifiedClick("CHATLINK")) or IsShiftKeyDown() then OnLink(link) end
+        end)
+    end
+end
