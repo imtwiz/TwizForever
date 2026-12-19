@@ -195,8 +195,11 @@ function NS.PlanFor(line)
 
     local steps, cur = {}, nil
     local stuck
+    -- 1.15.0: first the highest skill-up you can get (orange, then yellow, then green),
+    -- then the cheapest per point among those
+    local RANK = { orange = 1, yellow = 2, green = 3 }
     for s = skill, target - 1 do
-        local best, bestPer, bestChance, bestUsed, bestMake
+        local best, bestPer, bestChance, bestUsed, bestMake, bestRank
         for _, e in ipairs(pool) do
             local r = e.r
             if s >= r.orange then
@@ -211,14 +214,15 @@ function NS.PlanFor(line)
                         if mper < per then per, used, make, pts = mper, mused, opt.make, ch + opt.pts end
                     end
                     -- ties: use fewer of your own materials per point, then the faster craft
+                    local rank = RANK[NS.Color(r, s)] or 4
                     local tol = bestPer and math.max(5, math.abs(bestPer) * 0.1) or 0
-                    local better = not bestPer or per < bestPer - tol
-                    if not better and math.abs(per - bestPer) <= tol then
+                    local better = not bestPer or rank < bestRank or (rank == bestRank and per < bestPer - tol)
+                    if not better and rank == bestRank and math.abs(per - bestPer) <= tol then
                         if used < bestUsed - 0.01 then better = true
                         elseif math.abs(used - bestUsed) <= 0.01 and r.cast < best.r.cast then better = true end
                     end
                     if better then
-                        best, bestPer, bestChance, bestUsed, bestMake = e, per, pts, used, make
+                        best, bestPer, bestChance, bestUsed, bestMake, bestRank = e, per, pts, used, make, rank
                     end
                 end
             end
