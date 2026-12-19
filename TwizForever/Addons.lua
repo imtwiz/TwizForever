@@ -154,7 +154,7 @@ NS.ADDONS = {
     },
     {
         name = "TwizWardrobe", slash = "TWIZWARDROBE", cmd = "/tw", icon = "Interface\\Icons\\INV_Chest_Cloth_17",
-        blurb = "A gear set for each druid form: shift into Bear, Cat, Travel or Tree (or back to caster) and its set goes on. Fishing and Gathering sets go on when you fish or gather and come off after. Save what you're wearing with /tw save bear, cat, caster, heal, travel, fish or gather. /tw heal makes caster form wear the Heal set.",
+        blurb = "A gear set for each druid form: shift into Bear, Cat, Travel or Tree (or back to caster) and its set goes on. Fishing and Gathering sets go on when you fish or gather and come off after; a Mounted set (boots, gloves, trinkets) goes on while you ride. Save what you're wearing with /tw save bear, cat, caster, heal, travel, fish, gather or mount. /tw heal makes caster form wear the Heal set.",
         db = function() return TwizWardrobeCharDB end,
         settings = {
             { "Switch sets with my form", function(d) return NotFalse(d.on) end, function(on) return on and "on" or "off" end },
@@ -165,7 +165,8 @@ NS.ADDONS = {
         actions = { { "Save Bear set (what I wear now)", "save bear" }, { "Save Cat set (what I wear now)", "save cat" },
             { "Save Caster set (what I wear now)", "save caster" }, { "Save Heal set (what I wear now)", "save heal" },
             { "Save Travel set (what I wear now)", "save travel" }, { "Save Fishing set (what I wear now)", "save fish" },
-            { "Save Gathering set (what I wear now)", "save gather" }, { "List sets", "list" } },
+            { "Save Gathering set (what I wear now)", "save gather" },
+            { "Save Mounted set (boots, gloves, trinkets I wear now)", "save mount" }, { "List sets", "list" } },
     },
     {
         name = "TwizSwap", slash = "TWIZSWAP", cmd = "/ts", icon = "Interface\\Icons\\Spell_Arcane_PortalDalaran",

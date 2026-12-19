@@ -2,6 +2,10 @@
 -- /tw save bear; the same for Cat Form (/tw save cat) and, if you want, caster form
 -- (/tw save caster). From then on, shifting into a form puts its set on.
 --
+-- 1.4.0: a Mounted set (/tw save mount). It holds your boots, gloves and trinkets (/tw save mount all for
+-- every slot), goes on when you mount and comes off when you dismount: your form's set, or what you were
+-- wearing before. Dismounted in a fight, your gear comes back the moment the fight ends.
+--
 -- 1.3.0: Fishing and Gathering sets (/tw save fish, /tw save gather). Fishing goes on when you cast
 -- Fishing (if the pole wasn't on yet, cast again), Gathering when your mouse is over a herb, an ore vein or
 -- a skinnable corpse, or you start gathering. When you stop - a minute after your last cast for fishing,
@@ -26,14 +30,17 @@ local WEAPON = { [16] = true, [17] = true, [18] = true }
 local SLOTNAME = { [1] = "head", [2] = "neck", [3] = "shoulders", [5] = "chest", [6] = "waist", [7] = "legs",
     [8] = "feet", [9] = "wrists", [10] = "hands", [11] = "ring 1", [12] = "ring 2", [13] = "trinket 1",
     [14] = "trinket 2", [15] = "back", [16] = "main hand", [17] = "off hand", [18] = "ranged" }
-local NAMES = { bear = "Bear", cat = "Cat", caster = "Caster", heal = "Heal", travel = "Travel", fish = "Fishing", gather = "Gathering" }
-local KEYS = { "bear", "cat", "caster", "heal", "travel", "fish", "gather" }
+local NAMES = { bear = "Bear", cat = "Cat", caster = "Caster", heal = "Heal", travel = "Travel", fish = "Fishing", gather = "Gathering", mount = "Mounted" }
+local KEYS = { "bear", "cat", "caster", "heal", "travel", "fish", "gather", "mount" }
 local WHERE = { bear = "Bear Form", cat = "Cat Form", caster = "caster form",
     heal = "Tree of Life, or caster form with heal mode on (/tw heal)", travel = "Travel, Aquatic or flight form",
     fish = "when you cast Fishing, and comes off a minute after your last cast",
-    gather = "when your mouse is over a herb, ore vein or skinnable corpse, and comes off 20 seconds after your last gather" }
-local ACTIVITY = { fish = true, gather = true }
-local ALIAS = { fishing = "fish", gathering = "gather", herb = "gather", mining = "gather", skinning = "gather" }
+    gather = "when your mouse is over a herb, ore vein or skinnable corpse, and comes off 20 seconds after your last gather",
+    mount = "when you mount, and comes off when you dismount" }
+local MOUNT_SLOTS = { 8, 10, 13, 14 }   -- boots, gloves, trinkets: where riding gear goes
+local ACTIVITY = { fish = true, gather = true, mount = true }
+local ALIAS = { fishing = "fish", gathering = "gather", herb = "gather", mining = "gather", skinning = "gather",
+    mounted = "mount", riding = "mount", ride = "mount" }
 NS.KEYS = KEYS
 NS.SLOTS = SLOTS
 
@@ -121,6 +128,8 @@ end
 -- wearing a set
 ------------------------------------------------------------------------
 local queue, busy, pendingKey, missingTold = {}, false, nil, {}
+local lastWorn   -- { set =, untilT = }: gear still on its way, for a snapshot taken mid-change
+local PAIR = { [11] = 12, [12] = 11, [13] = 14, [14] = 13 }
 local function Step()
     if #queue == 0 then busy = false; return end
     local job = table.remove(queue, 1)
@@ -131,16 +140,26 @@ local function Step()
     end
     if InCombatLockdown() then
         pendingKey = job.key   -- the rest waits for the end of the fight
+        if job.back then pendingKey = "back"; NS.back = job.back end
         queue = {}
         busy = false
         return
     end
     local bag, slot = FindInBags(link, {})
+    local other = PAIR[invSlot]
+    if not bag and other and Core(GetInventoryItemLink("player", other)) == Core(link) then
+        -- it's on, in the other ring / trinket slot: trade places
+        ClearCursor()
+        PickupInventoryItem(other)
+        PickupInventoryItem(invSlot)
+        if CursorHasItem and CursorHasItem() then ClearCursor() end
+        return C_Timer.After(0.15, Step)
+    end
     if not bag then
         local tag = job.key .. ":" .. invSlot
         if not missingTold[tag] then
             missingTold[tag] = true
-            Print(("%s set: %s for your %s isn't in your bags."):format(NAMES[job.key] or job.key, link, SLOTNAME[invSlot] or invSlot))
+            Print(("%s set: %s for your %s isn't in your bags."):format(NAMES[job.key] or "Your own", link, SLOTNAME[invSlot] or invSlot))
         end
         return C_Timer.After(0, Step)
     end
@@ -151,14 +170,20 @@ local function Step()
     C_Timer.After(0.15, Step)
 end
 
-function NS.Wear(key, quiet, set)
+-- back: what you had on before fishing, gathering or riding, when this puts it back on
+function NS.Wear(key, quiet, set, back)
     if not db or not key then return end
     set = set or db.sets[key]
     if not set then return end
+    local old = queue
     queue = {}
     for _, invSlot in ipairs(SLOTS) do
         local link = set[invSlot]
-        if link then queue[#queue + 1] = { slot = invSlot, link = link, key = key, set = set } end
+        if link then queue[#queue + 1] = { slot = invSlot, link = link, key = key, set = set, back = back } end
+    end
+    -- gear still on its way back (riding gear coming off) isn't dropped when another set cuts in
+    for _, job in ipairs(old) do
+        if job.back and not set[job.slot] then queue[#queue + 1] = job end
     end
     -- 1.1.1: in a fight nothing changes, weapons included (the game blocked the weapon swap: "TwizWardrobe was
     -- blocked from calling PickupInventoryItem()" in your error log) - the whole set goes on the moment it ends
@@ -170,21 +195,26 @@ function NS.Wear(key, quiet, set)
     else
         pendingKey = nil
     end
+    if not ACTIVITY[key] then lastWorn = { set = set, untilT = GetTime() + 4 } end
     if not busy then busy = true; Step() end
     if not quiet and db.chat then Print("wearing your " .. (NAMES[key] or key) .. " set") end
 end
 
-function NS.Save(key)
+function NS.Save(key, all)
     local set = {}
     local n = 0
-    for _, invSlot in ipairs(SLOTS) do
+    for _, invSlot in ipairs(key == "mount" and not all and MOUNT_SLOTS or SLOTS) do
         local link = GetInventoryItemLink("player", invSlot)
         if link then set[invSlot] = link; n = n + 1 end
     end
     db.sets[key] = set
     missingTold = {}
     NS.Changed()
-    Print(("%s set saved: %d items. It goes on in %s."):format(NAMES[key], n, WHERE[key]))
+    Print(("%s set saved: %d items. It goes on %s."):format(NAMES[key], n, ACTIVITY[key] and WHERE[key] or "in " .. WHERE[key]))
+    if key == "mount" then
+        if not all then Print("that's your boots, gloves and trinkets. /tw save mount all saves every slot") end
+        Print("now put your normal gear back on")
+    end
     if key == "heal" and db.sets.caster and not db.healMode then
         Print("you also have a Caster set: /tw heal switches caster form to the Heal set")
     end
@@ -193,7 +223,11 @@ end
 local lastKey
 local activity   -- { key =, untilT =, before = { [slot] = link } } while fishing / gathering
 local function OnForm()
-    if not db or db.on == false then return end
+    if not db then return end
+    if activity and activity.key == "mount" then NS.CheckMount(); if activity then return end end
+    if db.on == false then return end
+    -- your gear from before goes back on when the fight ends, with the set of the form you're in by then
+    if pendingKey == "back" and InCombatLockdown() then return end
     local key = FormKey()
     if not key or key == lastKey then return end
     lastKey = key
@@ -210,14 +244,24 @@ NS.OnForm = OnForm
 ------------------------------------------------------------------------
 -- 1.3.0: fishing and gathering
 ------------------------------------------------------------------------
-local KEEP = { fish = 60, gather = 20 }
+local KEEP = { fish = 60, gather = 20, mount = math.huge }
+-- what belongs in a slot: gear still on its way there counts, not what it's replacing
+local function Before(invSlot)
+    if pendingKey == "back" and NS.back and NS.back[invSlot] ~= nil then return NS.back[invSlot] end
+    if lastWorn and GetTime() < lastWorn.untilT and lastWorn.set[invSlot] then return lastWorn.set[invSlot] end
+    return GetInventoryItemLink("player", invSlot) or false
+end
 local function Snapshot(set)
     local before = {}
-    for invSlot in pairs(set) do before[invSlot] = GetInventoryItemLink("player", invSlot) or false end
+    for invSlot in pairs(set) do before[invSlot] = Before(invSlot) end
     return before
+end
+local function Mounted()
+    return (IsMounted and IsMounted() and not (UnitOnTaxi and UnitOnTaxi("player"))) and true or false
 end
 local function StartActivity(key)
     if not db or db.on == false or not db.sets[key] then return end
+    if key ~= "mount" and Mounted() then return end   -- riding past a herb: the riding gear stays on
     local now = GetTime()
     if activity and activity.key == key then
         activity.untilT = now + KEEP[key]
@@ -227,30 +271,52 @@ local function StartActivity(key)
     local f = Form()
     if f ~= "caster" and f ~= "tree" then return end   -- shapeshifted: you can't fish or gather like that anyway
     local before = activity and activity.before or Snapshot(db.sets[key])
-    for invSlot in pairs(db.sets[key]) do if before[invSlot] == nil then before[invSlot] = GetInventoryItemLink("player", invSlot) or false end end
+    for invSlot in pairs(db.sets[key]) do if before[invSlot] == nil then before[invSlot] = Before(invSlot) end end
+    for _, job in ipairs(queue) do
+        if job.back and before[job.slot] == nil then before[job.slot] = job.link end
+    end
     activity = { key = key, untilT = now + KEEP[key], before = before }
+    if key == "mount" then db.mountBefore = before end   -- saved, so a /reload while riding doesn't lose it
     NS.Wear(key, true)
     if db.chat then Print("wearing your " .. NAMES[key] .. " set") end
 end
 NS.StartActivity = StartActivity
 NS.Activity = function() return activity end
 
+-- your form's set, plus what you had on before in the slots that set doesn't cover
+local function BackSet(before, formSet)
+    local set, has = {}, {}
+    for invSlot, link in pairs(formSet or {}) do set[invSlot] = link; has[Core(link) or link] = true end
+    for invSlot, link in pairs(before) do
+        -- an empty slot (false) stays as it is; weapons aren't mixed (a two-hander and an off hand)
+        if link and not set[invSlot] and not (formSet and (WEAPON[invSlot] or has[Core(link) or link])) then set[invSlot] = link end
+    end
+    return set
+end
 local function EndActivity()
     if not activity then return end
     local before = activity.before
     activity = nil
     if InCombatLockdown() then pendingKey = "back"; NS.back = before; return end
+    db.mountBefore = nil
     lastKey = FormKey()
-    if lastKey and db.sets[lastKey] then NS.Wear(lastKey, true)
-    else
-        -- what you had on before; an empty slot (false) stays as the set left it
-        local set = {}
-        for invSlot, link in pairs(before) do if link then set[invSlot] = link end end
-        NS.Wear("before", true, set)
-    end
+    local formSet = db.on ~= false and lastKey and db.sets[lastKey] or nil
+    NS.Wear(formSet and lastKey or "before", true, BackSet(before, formSet), before)
     if db.chat then Print("done - your gear is back") end
 end
 NS.EndActivity = EndActivity
+
+-- 1.4.0: mounted or not
+local function CheckMount()
+    if not db then return end
+    local riding = activity and activity.key == "mount"
+    if Mounted() then
+        if not riding then StartActivity("mount") end
+    elseif riding then
+        EndActivity()
+    end
+end
+NS.CheckMount = CheckMount
 
 local SPELLS = { ["Fishing"] = "fish", ["Herb Gathering"] = "gather", ["Herbalism"] = "gather", ["Mining"] = "gather",
     ["Skinning"] = "gather" }
@@ -416,7 +482,7 @@ ev:RegisterEvent("PLAYER_REGEN_ENABLED")
 ev:RegisterEvent("PLAYER_LOGIN")
 ev:RegisterEvent("BAG_UPDATE_DELAYED")
 for _, e in ipairs({ "UNIT_SPELLCAST_SENT", "UNIT_SPELLCAST_START", "UNIT_SPELLCAST_CHANNEL_START",
-    "UNIT_SPELLCAST_FAILED", "UNIT_SPELLCAST_SUCCEEDED" }) do pcall(ev.RegisterEvent, ev, e) end
+    "UNIT_SPELLCAST_FAILED", "UNIT_SPELLCAST_SUCCEEDED", "PLAYER_MOUNT_DISPLAY_CHANGED" }) do pcall(ev.RegisterEvent, ev, e) end
 ev:SetScript("OnEvent", function(_, event, a1, a2, a3, a4)
     if event == "ADDON_LOADED" then
         if a1 ~= ADDON then return end
@@ -438,7 +504,10 @@ ev:SetScript("OnEvent", function(_, event, a1, a2, a3, a4)
         if GameTooltip and GameTooltip.HookScript then
             GameTooltip:HookScript("OnShow", function(tip) pcall(TooltipNode, tip) end)
         end
+        -- you logged out or reloaded while riding: what you had on before is still known
+        if db.mountBefore then activity = { key = "mount", untilT = math.huge, before = db.mountBefore } end
         C_Timer.NewTicker(2, function()
+            CheckMount()
             if activity and GetTime() > activity.untilT then
                 local ch = UnitChannelInfo and UnitChannelInfo("player")
                 local ca = UnitCastingInfo and UnitCastingInfo("player")
@@ -451,6 +520,8 @@ ev:SetScript("OnEvent", function(_, event, a1, a2, a3, a4)
         NS.RefreshMarks()
     elseif event == "PLAYER_ENTERING_WORLD" then
         lastKey = FormKey()
+    elseif event == "PLAYER_MOUNT_DISPLAY_CHANGED" then
+        C_Timer.After(0.1, CheckMount)
     elseif event:find("^UNIT_SPELLCAST") then
         if a1 ~= "player" then return end
         -- SENT: unit, target, castGUID, spellID; the rest: unit, castGUID, spellID
@@ -459,7 +530,7 @@ ev:SetScript("OnEvent", function(_, event, a1, a2, a3, a4)
     elseif event == "UPDATE_SHAPESHIFT_FORM" then
         C_Timer.After(0.1, OnForm)
     elseif event == "PLAYER_REGEN_ENABLED" then
-        if pendingKey and db.on ~= false then
+        if pendingKey and (db.on ~= false or pendingKey == "back") then
             local k = pendingKey
             pendingKey = nil
             if activity then NS.Wear(activity.key, true)
@@ -472,12 +543,15 @@ end)
 ------------------------------------------------------------------------
 -- /tw
 ------------------------------------------------------------------------
-local HELP = "/tw save bear|cat|caster|heal|travel|fish|gather - save what you have on | wear <set> | list | clear <set> | heal (caster form wears Heal) | fish / gather (put on or take off now) | on | off | mark | chat"
+local HELP = "/tw save bear|cat|caster|heal|travel|fish|gather|mount - save what you have on | wear <set> | list | clear <set> | heal (caster form wears Heal) | fish / gather (put on or take off now) | on | off | mark | chat"
 SLASH_TWIZWARDROBE1 = "/tw"
 SLASH_TWIZWARDROBE2 = "/wardrobe"
 SLASH_TWIZWARDROBE3 = "/twizwardrobe"
 SlashCmdList["TWIZWARDROBE"] = function(msg)
     local cmd, rest = (msg or ""):lower():match("^%s*(%S*)%s*(.-)%s*$")
+    local one = rest:match("^(%S+)%s+all$")   -- /tw save mount all
+    local all = one ~= nil
+    rest = one or rest
     rest = ALIAS[rest] or rest
     if cmd == "fish" or cmd == "gather" then
         if not db.sets[cmd] then Print("no " .. NAMES[cmd] .. " set saved yet - /tw save " .. cmd); return end
@@ -485,10 +559,10 @@ SlashCmdList["TWIZWARDROBE"] = function(msg)
         return
     end
     if (cmd == "save" or cmd == "wear" or cmd == "clear") and not NAMES[rest] then
-        Print("which set? bear, cat, caster, heal, travel, fish or gather - e.g. /tw " .. cmd .. " bear"); return
+        Print("which set? bear, cat, caster, heal, travel, fish, gather or mount - e.g. /tw " .. cmd .. " bear"); return
     end
     if cmd == "save" then
-        NS.Save(rest)
+        NS.Save(rest, all)
     elseif cmd == "wear" then
         if not db.sets[rest] then Print("no " .. NAMES[rest] .. " set saved yet - /tw save " .. rest); return end
         NS.Wear(rest)
