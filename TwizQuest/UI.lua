@@ -446,6 +446,14 @@ local function Build()
         -- right-click the sell/repair stop to skip it
         if button == "RightButton" and self.step and self.step.kind == "service" then NS.DismissService(); return end
         if button == "RightButton" and self.step and self.step.kind == "trainer" then NS.DismissTrainer(); return end
+        -- 1.27.4: right-click a quest on the card skips it, same as in the list (it used to set
+        -- the waypoint, like a left-click)
+        if button == "RightButton" and self.step and self.step.q and self.step.q.id then
+            NS.Print(("skipping %s - /tq unskip brings it back."):format(self.step.q.name or "that quest"))
+            NS.SkipQuest(self.step.q.id, "manual")
+            return
+        end
+        if button == "RightButton" then return end
         SetWaypoint(self.step)
     end)
     card:SetScript("OnEnter", function(self) StepTooltip(self, self.step) end)
