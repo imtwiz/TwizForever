@@ -75,8 +75,9 @@ end
 function NS.CraftRecipeNow(line, id, r, want, profName, button, wholeBatch)
     if button == "RightButton" then
         if C_TradeSkillUI and C_TradeSkillUI.StopRecipeRepeat then pcall(C_TradeSkillUI.StopRecipeRepeat) end
-        if SpellStopCasting then pcall(SpellStopCasting) end
-        NS.Print("stopped crafting.")
+        -- 1.16.2: no SpellStopCasting - addons may not call it (blocked, into your error log);
+        -- the craft under way finishes, nothing more starts
+        NS.Print("stopping after this craft.")
         return
     end
     if InCombatLockdown() then NS.Print("can't craft in combat."); return end
