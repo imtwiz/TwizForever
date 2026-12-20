@@ -23,6 +23,64 @@ local function Thresholds(recipeID, outputID)
              alReagents = d[6], alCounts = d[7], alMade = d[8] }
 end
 
+------------------------------------------------------------------------
+-- 1.17.0: only recipes that are really in WoW Forever. The game's profession list also holds
+-- recipes nobody can learn here (Explosive Arrow...). AtlasLoot Forever's crafting tables list
+-- the ones that exist: a recipe you haven't learned only counts if it's in them.
+------------------------------------------------------------------------
+local forever   -- [spellID] = true, or false when AtlasLoot's crafting data isn't available
+function NS.ForeverRecipes()
+    if forever ~= nil then return forever or nil end
+    local AL = AtlasLoot
+    if not (AL and AL.ItemDB and AL.ItemDB.Storage) then return nil end   -- AtlasLoot not loaded (yet)
+    local name = "AtlasLootClassic_Crafting"
+    if not AL.ItemDB.Storage[name] then
+        local load = (C_AddOns and C_AddOns.LoadAddOn) or LoadAddOn
+        if load and not (InCombatLockdown and InCombatLockdown()) then pcall(load, name) end
+    end
+    local db = AL.ItemDB.Storage[name]
+    if not db then forever = false; return nil end
+    local set, n = {}, 0
+    for key, prof in pairs(db) do
+        if type(key) == "string" and type(prof) == "table" and type(prof.items) == "table" then
+            for _, sec in ipairs(prof.items) do
+                for k, list in pairs(sec) do
+                    if type(k) == "number" and type(list) == "table" then
+                        for _, e in ipairs(list) do
+                            local id = type(e) == "table" and e[2]
+                            if type(id) == "number" then set[id] = true; n = n + 1 end
+                        end
+                    end
+                end
+            end
+        end
+    end
+    if n < 100 then forever = false; return nil end   -- didn't read like the real tables: don't filter
+    forever = set
+    return set
+end
+-- true: in WoW Forever. Learned recipes always are; unknown (no AtlasLoot data) counts as yes.
+function NS.InForever(id, learned)
+    if learned then return true end
+    local set = NS.ForeverRecipes()
+    if not set then return true end
+    return set[id] == true
+end
+-- drop recipes that aren't in WoW Forever from every character's saved recipe book
+function NS.PurgeNotInForever()
+    local set = NS.ForeverRecipes()
+    if not (set and NS.db and NS.db.chars) then return 0 end
+    local gone = 0
+    for _, c in pairs(NS.db.chars) do
+        for _, p in pairs(c.profs or {}) do
+            for id, r in pairs(p.recipes or {}) do
+                if not r.learned and not set[id] then p.recipes[id] = nil; gone = gone + 1 end
+            end
+        end
+    end
+    return gone
+end
+
 -- Guess thresholds from today's color when AtlasLoot doesn't know the recipe
 local function Guess(diff, skill)
     if diff == 0 then return { orange = skill - 5, yellow = skill + 5, green = skill + 15, gray = skill + 25, guess = true } end
@@ -99,7 +157,7 @@ Capture = function()
         local id = NS.safe(raw)
         local okR, ri = pcall(C_TradeSkillUI.GetRecipeInfo, id)
         local okS, sc = pcall(C_TradeSkillUI.GetRecipeSchematic, id, false)
-        if id and okR and ri and okS and sc then
+        if id and okR and ri and okS and sc and NS.InForever(id, NS.safe(ri.learned)) then
             local out = NS.safe(sc.outputItemID)
             local reagents = {}
             for _, slot in ipairs(sc.reagentSlotSchematics or {}) do
@@ -291,3 +349,18 @@ readEv:SetScript("OnEvent", function(self)
         if NS.db and NS.db.autoRead ~= false then NS.ReadAllProfessions() end
     end)
 end)
+
+-- 1.17.0: at login, clear out saved recipes that aren't in WoW Forever (once AtlasLoot is up)
+do
+    local f = CreateFrame("Frame")
+    f:RegisterEvent("PLAYER_LOGIN")
+    f:SetScript("OnEvent", function()
+        C_Timer.After(6, function()
+            local n = NS.PurgeNotInForever()
+            if n > 0 then
+                NS.Print(n == 1 and "left out 1 recipe that isn't in WoW Forever." or ("left out %d recipes that aren't in WoW Forever."):format(n))
+                if NS.Replan then NS.Replan(true) end
+            end
+        end)
+    end)
+end
