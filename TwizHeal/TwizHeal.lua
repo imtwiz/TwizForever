@@ -1705,6 +1705,11 @@ Update = function()
         if btn:GetAttribute("macrotext4") ~= k4 then btn:SetAttribute("macrotext4", k4) end
         local k6 = hovered6 or base6
         if btn:GetAttribute("*macrotext-Decurse") ~= k6 then btn:SetAttribute("*macrotext-Decurse", k6) end
+        -- 1.28.1: Ctrl + the TwizHeal key (or Ctrl + TwizBuff's key in a fight) decurses whoever you
+        -- hover or target; Ctrl+Shift: your second cure. Set out of combat, works in a fight.
+        local c6 = base6 ~= "" and base6 or nil
+        if btn:GetAttribute("ctrl-macrotext1") ~= c6 then btn:SetAttribute("ctrl-macrotext1", c6) end
+        if btn:GetAttribute("ctrl-shift-macrotext1") ~= c6 then btn:SetAttribute("ctrl-shift-macrotext1", c6) end
     end
     if not inCombat then
         if frame.shownBars ~= shown or not frame.laidOut or frame.crossKey ~= NS.CrossKey() then frame.shownBars, frame.laidOut = shown, true; NS.Layout() end
@@ -1736,8 +1741,9 @@ local function ApplyFrame(f)
     pcall(f.SetAttribute, f, "alt-type1", "macro")
     pcall(f.SetAttribute, f, "alt-macrotext1", "/click TwizHealButton" .. (keyDown and " LeftButton 1" or ""))
     -- 1.28.0: Alt+Ctrl+click decurses whoever you click (the Decurse key's macro on your mouseover)
-    pcall(f.SetAttribute, f, "alt-ctrl-type1", "macro")
-    pcall(f.SetAttribute, f, "alt-ctrl-macrotext1", "/click TwizHealButton Decurse" .. (keyDown and " 1" or ""))
+    local cure = NS.DecurseMacro("player")   -- 1.28.1: the cure itself on the frame you click, no /click
+    pcall(f.SetAttribute, f, "alt-ctrl-type1", cure ~= "" and "macro" or nil)
+    pcall(f.SetAttribute, f, "alt-ctrl-macrotext1", cure ~= "" and cure or nil)
     for _, k in ipairs({ "alt-type2", "alt-ctrl-type2" }) do pcall(f.SetAttribute, f, k, nil) end
     applied[f] = true
 end
