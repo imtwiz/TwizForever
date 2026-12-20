@@ -153,20 +153,49 @@ local function AuraAt(unit, i, filter)
     return nil, true -- blocked
 end
 
+-- returns the buff names you can read, and true when the game hides them (raids, combat)
 local function Auras(unit)
-    local have = {}
+    local have, hidden = {}, false
     for i = 1, 40 do
-        local name
+        local name, blocked
         if C_UnitAuras and C_UnitAuras.GetAuraDataByIndex then
-            local a = AuraAt(unit, i, "HELPFUL")
+            local a
+            a, blocked = AuraAt(unit, i, "HELPFUL")
             name = a and a.name
         elseif UnitBuff then
             name = UnitBuff(unit, i)
         end
+        if blocked then hidden = true; break end
         if not name then break end
-        have[name] = true
+        if issecretvalue and issecretvalue(name) then hidden = true
+        else have[name] = true end
     end
-    return have
+    return have, hidden
+end
+
+-- 1.7.2: does the unit have this buff? With hidden names, ask the game by name; if even that
+-- can't be read, say yes - better to skip someone than to cast the same buff on you over and over
+local function Has(unit, have, hidden, name)
+    if have[name] then return true end
+    if not hidden then return false end
+    if C_UnitAuras and C_UnitAuras.GetAuraDataBySpellName then
+        local ok, a = pcall(C_UnitAuras.GetAuraDataBySpellName, unit, name, "HELPFUL")
+        if ok then return a ~= nil end
+    end
+    return true
+end
+
+-- what TwizBuff just cast on whom: skipped for a few seconds so a buff the game is slow to show
+-- (or hides) never gets cast again and again
+local recent = {}
+local RECENT = 8
+local function JustCast(unit, key)
+    local g = UnitGUID(unit) or unit
+    local t = recent[g .. ":" .. key]
+    return t and GetTime() - t < RECENT
+end
+function NS.NoteCast(unit, key)
+    if unit and key then recent[(UnitGUID(unit) or unit) .. ":" .. key] = GetTime() end
 end
 
 local function UsesMana(unit)
@@ -273,22 +302,29 @@ function NS.Missing()
     local out = {}
     for _, u in ipairs(Units()) do
         if UnitIsConnected(u) and not UnitIsDeadOrGhost(u) then
-            local have = Auras(u)
+            local have, hidden = Auras(u)
             for bi, b in ipairs(defs) do
                 if not b.opt or db[b.opt] then
                     local spell, missing
                     if b.blessing then
                         spell = BlessingFor(u)
-                        missing = spell and not HasBlessing(have)
+                        local any = HasBlessing(have)
+                        if not any and hidden then
+                            for _, bl in ipairs(BLESSINGS) do
+                                if Has(u, have, hidden, bl) or Has(u, have, hidden, "Greater " .. bl) then any = true break end
+                            end
+                        end
+                        missing = spell and not any
                     elseif b.selfOnly then
                         spell = b.spell
-                        missing = u == "player" and Known(spell) and not have[spell]
+                        missing = u == "player" and Known(spell) and not Has(u, have, hidden, spell)
                     else
                         spell = b.spell
-                        missing = Known(spell) and not have[spell]
-                        for _, a in ipairs(b.also or {}) do if have[a] then missing = false end end
+                        missing = Known(spell) and not Has(u, have, hidden, spell)
+                        for _, a in ipairs(b.also or {}) do if missing and Has(u, have, hidden, a) then missing = false end end
                         if missing and b.mana and not UsesMana(u) then missing = false end
                     end
+                    if missing and JustCast(u, b.key or spell or "?") then missing = false end
                     if missing then
                         out[#out + 1] = { unit = u, name = UnitName(u), spell = spell, buff = b, order = bi, inRange = InRange(spell, u),
                             classFile = select(2, UnitClass(u)) }
@@ -459,13 +495,13 @@ function NS.NextCast(list)
     for _, m in ipairs(list) do
         local b = m.buff
         if m.inRange and b.group and GroupUnit(m.unit) and (count[b.key] or 0) >= (db.minGroup or 3) and Known(b.group) and Usable(b.group) then
-            return { spell = b.group, unit = m.unit, label = ("%s (%d people)"):format(b.group, count[b.key]) }
+            return { spell = b.group, unit = m.unit, key = b.key, group = true, label = ("%s (%d people)"):format(b.group, count[b.key]) }
         end
     end
     for _, m in ipairs(list) do
         if m.inRange then
             if Usable(m.spell) then
-                return { spell = m.spell, unit = m.unit, label = ("%s on %s"):format(m.spell, m.unit == "player" and "you" or (m.name or m.unit)) }
+                return { spell = m.spell, unit = m.unit, key = m.buff.key or m.spell, label = ("%s on %s"):format(m.spell, m.unit == "player" and "you" or (m.name or m.unit)) }
             end
         end
     end
@@ -530,7 +566,12 @@ local function Build()
         GameTooltip:Show()
     end)
     btn:SetScript("OnLeave", function() GameTooltip:Hide() end)
-    btn:HookScript("PostClick", function() C_Timer.After(0.3, NS.Update) end)
+    btn:HookScript("PostClick", function()
+        -- 1.7.2: out of combat the key cast NS.castNow: don't pick it again for a few seconds
+        local c = NS.castNow
+        if c and not InCombatLockdown() then NS.NoteCast(c.unit, c.key) end
+        C_Timer.After(0.3, NS.Update)
+    end)
 end
 
 local wheelOwner = CreateFrame("Frame")
@@ -594,6 +635,7 @@ function NS.Update()
     NS.near = near
     if not inCombat then
         local lines = {}
+        NS.castNow = nil   -- set below when the key casts the next buff
         -- /click must match the "cast on key down" option, or the heal button ignores it
         local keyDown = GetCVarBool and GetCVarBool("ActionButtonUseKeyDown")
         local target = "TwizHealButton" .. (keyDown and " LeftButton 1" or "")
@@ -622,6 +664,7 @@ function NS.Update()
             btn.label:SetText("Heal " .. (heal.unit == "player" and "you" or (heal.name or heal.unit)))
             btn:SetAlpha(1)
         elseif nextCast then
+            NS.castNow = nextCast
             local line, r = NS.CastLine(nextCast.spell, nextCast.unit, 1)
             lines[#lines + 1] = line
             btn.label:SetText("Cast " .. nextCast.label .. (r and (" (rank " .. (r.rank or "?") .. ")") or ""))
