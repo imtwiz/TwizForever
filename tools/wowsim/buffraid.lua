@@ -48,4 +48,10 @@ assert(#NS.Missing() == 1, "back after 8 s if he still lacks it")
 -- nothing readable at all: skip rather than cast blind
 C_UnitAuras.GetAuraDataBySpellName = function() error("secret") end
 assert(#NS.Missing() == 0, "can't tell: don't spam")
+-- a nameplate of a raid member becomes their raid slot, and the line only fires if they're there
+units.nameplate5 = { name = "Bob", class = "WARRIOR", auras = { "Battle Shout" } }
+UnitIsUnit = function(a, b) local x, y = units[a], units[b]; return a == b or (x and y and x.name == y.name) or false end
+local line = NS.CastLine("Mark of the Wild", "nameplate5", 1)
+L("cast line: " .. line)
+assert(line:find("@raid2,exists,help,nodead"), "stable raid token + guard")
 L("ok")

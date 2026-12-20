@@ -422,15 +422,35 @@ local function CastButton(n)
     castButtons[n] = b
     return b
 end
--- the macro line that casts spell on unit, downranked if they're too low for your best rank
+-- 1.7.3: nameplate / mouseover / target tokens point at someone else (or nobody) a moment
+-- later - in a raid full of nameplates that made the cast fall back to you. Use their raid or
+-- party slot when they're in your group; that one doesn't move.
+local function Stable(u)
+    if not u or u == "player" or u:match("^party%d") or u:match("^raid%d") then return u end
+    if UnitIsUnit then
+        if UnitIsUnit(u, "player") then return "player" end
+        if IsInRaid and IsInRaid() then
+            for i = 1, 40 do local t = "raid" .. i; if UnitExists(t) and UnitIsUnit(u, t) then return t end end
+        else
+            for i = 1, 4 do local t = "party" .. i; if UnitExists(t) and UnitIsUnit(u, t) then return t end end
+        end
+    end
+    return u
+end
+NS.StableUnit = Stable
+
+-- the macro line that casts spell on unit, downranked if they're too low for your best rank.
+-- Every line checks the person is still there and friendly - if not it does nothing, instead of
+-- the game casting it on you.
 function NS.CastLine(spell, unit, n)
+    unit = Stable(unit)
     local r = NS.RankFor(spell, unit)
-    if not r then return ("/cast [nocombat,@%s,help,nodead] %s"):format(unit, spell), nil end
+    if not r then return ("/cast [nocombat,@%s,exists,help,nodead] %s"):format(unit, spell), nil end
     local b = CastButton(n or 1)
     b:SetAttribute("spell", r.id)
     b:SetAttribute("unit", unit)
     local keyDown = GetCVarBool and GetCVarBool("ActionButtonUseKeyDown")
-    return "/click [nocombat] TwizBuffCast" .. (n or 1) .. (keyDown and " LeftButton 1" or ""), r
+    return ("/click [nocombat,@%s,exists,help,nodead] TwizBuffCast%d%s"):format(unit, n or 1, keyDown and " LeftButton 1" or ""), r
 end
 
 -- Nearest friend: the closest friendly player who's missing your main buff (Mark of the Wild,
@@ -650,11 +670,12 @@ function NS.Update()
             btn:SetAlpha(1)
         elseif cleanse then
             -- a debuff you can remove beats a heal or a buff
-            lines[#lines + 1] = ("/cast [nocombat,@%s] %s"):format(cleanse.unit, cleanse.spell)
+            lines[#lines + 1] = ("/cast [nocombat,@%s,exists,help,nodead] %s"):format(Stable(cleanse.unit), cleanse.spell)
             btn.label:SetText(("%s %s"):format(cleanse.spell, cleanse.unit == "player" and "you" or (cleanse.name or cleanse.unit)))
             btn:SetAlpha(1)
         elseif db.nearest and near then
             -- toggle on: the closest friend missing your main buff
+            NS.castNow = { unit = Stable(near.unit), key = near.buff and near.buff.key or near.spell }
             local line, r = NS.CastLine(near.spell, near.unit, 1)
             lines[#lines + 1] = line
             btn.label:SetText(("%s%s %s"):format(near.spell, r and (" (rank " .. (r.rank or "?") .. ")") or "", near.unit == "player" and "you" or (near.name or near.unit)))
