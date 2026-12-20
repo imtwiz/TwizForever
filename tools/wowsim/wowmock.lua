@@ -352,8 +352,24 @@ end
 function C_AuctionHouse.GetReplicateItemLink(i) local r = SIM.rep[i + 1] return r and select(2, C_Item.GetItemInfo(r.id)) end
 function C_AuctionHouse.GetReplicateItemTimeLeft(i) local r = SIM.rep[i + 1] return r and (r.l.timeLeft or 2) end
 -- posting
-function C_AuctionHouse.PostCommodity(loc, d, q, unit) rec("PostCommodity", C_Item.GetItemID(loc), d, q, unit) C_Timer.After(0.2, function() SIM.Fire("AUCTION_HOUSE_AUCTION_CREATED", 1) end) return false end
-function C_AuctionHouse.PostItem(loc, d, q, bid, buyout) rec("PostItem", C_Item.GetItemID(loc), d, q, buyout) C_Timer.After(0.2, function() SIM.Fire("AUCTION_HOUSE_AUCTION_CREATED", 1) end) return false end
+-- A post takes the items out of your bags and fires AUCTION_HOUSE_AUCTION_CREATED.
+-- SIM.postDrop: the server silently ignores it (throttled); SIM.postError = "text": it fails with that error.
+local function MockPost(id, q)
+    if SIM.postDrop then return end
+    if SIM.postError then local e = SIM.postError C_Timer.After(0.1, function() SIM.Fire("UI_ERROR_MESSAGE", 0, e) end) return end
+    C_Timer.After(0.2, function()
+        local left = q
+        for k, sl in pairs(SIM.bags) do
+            if left > 0 and sl.id == id then
+                local take = math.min(left, sl.count); sl.count = sl.count - take; left = left - take
+                if sl.count <= 0 then SIM.bags[k] = nil end
+            end
+        end
+        SIM.Fire("AUCTION_HOUSE_AUCTION_CREATED", 1)
+    end)
+end
+function C_AuctionHouse.PostCommodity(loc, d, q, unit) local id = C_Item.GetItemID(loc) rec("PostCommodity", id, d, q, unit) MockPost(id, q) return false end
+function C_AuctionHouse.PostItem(loc, d, q, bid, buyout) local id = C_Item.GetItemID(loc) rec("PostItem", id, d, q, buyout) MockPost(id, q or 1) return false end
 -- buying
 function C_AuctionHouse.StartCommoditiesPurchase(id, q) rec("StartCommoditiesPurchase", id, q)
     local need, total = q, 0 for _, l in ipairs(Sorted(id)) do local t = math.min(need, l.qty) total = total + t * l.unit need = need - t if need <= 0 then break end end

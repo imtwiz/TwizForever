@@ -331,6 +331,72 @@ end
 ------------------------------------------------------------------------
 local pendingConfirm
 
+------------------------------------------------------------------------
+-- 2.23.0: a post only counts once the AH says so. The game drops a post without a word when
+-- it comes too fast or is refused, so each post waits for AUCTION_HOUSE_AUCTION_CREATED (or the
+-- items leaving your bags); an error or 4 s of silence puts it back on your list.
+------------------------------------------------------------------------
+local inflight = {}   -- posts sent, oldest first: { it, r, before, t }
+local lastError
+
+local function Done(p, ok, why)
+    for i, q in ipairs(inflight) do if q == p then table.remove(inflight, i) break end end
+    local it, r = p.it, p.r
+    local qty = it.isCommodity and it.qty or 1
+    if ok then
+        ns.RecordPost(it, r)
+        ns.Print(("Posted %s x%d at %s each for %s (deposit %s)."):format(
+            it.link or "item", qty, ns.Money(r.postUnit), ns.DURATION_LABEL[r.duration], ns.Money(r.deposit)))
+    else
+        it.posted = false
+        ns.Print(("|cffff7070Didn't post|r %s x%d%s - it's back on your list, click again."):format(
+            it.link or "item", qty, why and (": " .. why) or ""))
+    end
+    ns.UI.Refresh()
+end
+
+local function Check(p)
+    if p.settled then return end
+    local now = C_Item.GetItemCount(p.it.itemID)
+    if now <= p.before - (p.it.isCommodity and p.it.qty or 1) then p.settled = true; return Done(p, true) end
+    if GetTime() - p.t >= 4 then
+        p.settled = true
+        Done(p, false, lastError or "the Auction House didn't take it (too fast?)")
+    else
+        C_Timer.After(0.5, function() Check(p) end)
+    end
+end
+
+local function Sent(it, r)
+    it.posted = true          -- off the list while we wait, so the next click posts the next item
+    lastError = nil
+    local p = { it = it, r = r, before = C_Item.GetItemCount(it.itemID), t = GetTime() }
+    inflight[#inflight + 1] = p
+    C_Timer.After(0.5, function() Check(p) end)
+end
+ns.PostsInFlight = function() return #inflight end
+
+local postWatch = CreateFrame("Frame")
+postWatch:RegisterEvent("AUCTION_HOUSE_AUCTION_CREATED")
+postWatch:RegisterEvent("UI_ERROR_MESSAGE")
+pcall(postWatch.RegisterEvent, postWatch, "AUCTION_HOUSE_POST_ERROR")
+postWatch:SetScript("OnEvent", function(_, event, a1, a2)
+    if event == "AUCTION_HOUSE_AUCTION_CREATED" then
+        local p = inflight[1]
+        if p and not p.settled then p.settled = true; Done(p, true) end
+    elseif #inflight > 0 then
+        local msg = (event == "UI_ERROR_MESSAGE") and (type(a2) == "string" and a2 or a1) or "the Auction House refused it"
+        if type(msg) ~= "string" then msg = nil end
+        -- only the AH's own errors (not "Not enough energy" and the like)
+        local l = msg and msg:lower() or ""
+        if event == "UI_ERROR_MESSAGE" and not (l:find("auction") or l:find("deposit") or l:find("post")
+            or l:find("money") or l:find("gold") or l:find("item") or l:find("busy") or l:find("throttl")) then return end
+        lastError = msg
+        local p = inflight[1]
+        if p and not p.settled and GetTime() - p.t < 4 then p.settled = true; Done(p, false, msg) end
+    end
+end)
+
 StaticPopupDialogs["DEPOSITWISE_CONFIRM_POST"] = {
     text = "The game flagged this price as unusual:\n%s\nPost anyway?",
     button1 = YES, button2 = NO,
@@ -342,8 +408,7 @@ StaticPopupDialogs["DEPOSITWISE_CONFIRM_POST"] = {
         elseif C_AuctionHouse.ConfirmPostItem then
             C_AuctionHouse.ConfirmPostItem(p.loc, p.duration, p.qty, nil, p.unit)
         end
-        p.it.posted = true
-        ns.RecordPost(p.it, p.it.result)
+        Sent(p.it, p.it.result)
         ns.UI.Refresh()
     end,
     OnCancel = function() pendingConfirm = nil end,
@@ -356,6 +421,11 @@ function ns.Post(it)
     if not (r and r.postUnit and r.duration) then ns.Print("No price yet for that item."); return end
     local loc = FirstValidLoc(it)
     if not loc then ns.Print("That item moved - rescan your bags."); return end
+    -- 2.23.0: the AH ignores a post sent while it's still busy - don't send one it will drop
+    if C_AuctionHouse.IsThrottledMessageSystemReady and not C_AuctionHouse.IsThrottledMessageSystemReady() then
+        ns.Print("The Auction House is still busy - click again in a moment.")
+        return
+    end
     local needsConfirm
     if it.isCommodity then
         needsConfirm = C_AuctionHouse.PostCommodity(loc, r.duration, it.qty, r.postUnit)
@@ -368,11 +438,7 @@ function ns.Post(it)
         StaticPopup_Show("DEPOSITWISE_CONFIRM_POST", (it.link or "") .. " at " .. ns.Money(r.postUnit))
         return
     end
-    it.posted = true
-    ns.RecordPost(it, r)
-    ns.Print(("Posted %s x%d at %s each for %s (deposit %s)."):format(
-        it.link or "item", it.isCommodity and it.qty or 1, ns.Money(r.postUnit),
-        ns.DURATION_LABEL[r.duration], ns.Money(r.deposit)))
+    Sent(it, r)
     ns.UI.Refresh()
 end
 
