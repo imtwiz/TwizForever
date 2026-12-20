@@ -1683,6 +1683,11 @@ Update = function()
                 if NS.hoverUnit == unit then hovered4 = m4 end
                 local m6 = DecurseMacro(unit, true)
                 if b:GetAttribute("healmacro6") ~= m6 then b:SetAttribute("healmacro6", m6) end
+                -- 1.28.0: Ctrl+click a bar decurses that person (Ctrl+Shift: your second cure) - set
+                -- out of combat, so it works in a fight
+                local d6 = m6 ~= "" and m6 or nil
+                if b:GetAttribute("ctrl-macrotext1") ~= d6 then b:SetAttribute("ctrl-macrotext1", d6) end
+                if b:GetAttribute("ctrl-shift-macrotext1") ~= d6 then b:SetAttribute("ctrl-shift-macrotext1", d6) end
                 if NS.hoverUnit == unit then hovered6 = m6 end
                 SetMacro(b, m)
                 if b:GetAttribute("macrotext2") ~= m2 then b:SetAttribute("macrotext2", m2) end
@@ -1730,7 +1735,10 @@ local function ApplyFrame(f)
     local keyDown = GetCVarBool and GetCVarBool("ActionButtonUseKeyDown")
     pcall(f.SetAttribute, f, "alt-type1", "macro")
     pcall(f.SetAttribute, f, "alt-macrotext1", "/click TwizHealButton" .. (keyDown and " LeftButton 1" or ""))
-    for _, k in ipairs({ "alt-type2", "alt-ctrl-type1", "alt-ctrl-type2" }) do pcall(f.SetAttribute, f, k, nil) end
+    -- 1.28.0: Alt+Ctrl+click decurses whoever you click (the Decurse key's macro on your mouseover)
+    pcall(f.SetAttribute, f, "alt-ctrl-type1", "macro")
+    pcall(f.SetAttribute, f, "alt-ctrl-macrotext1", "/click TwizHealButton Decurse" .. (keyDown and " 1" or ""))
+    for _, k in ipairs({ "alt-type2", "alt-ctrl-type2" }) do pcall(f.SetAttribute, f, k, nil) end
     applied[f] = true
 end
 
@@ -1973,7 +1981,7 @@ ev:SetScript("OnEvent", function(_, event, a1)
         if not ok then Print("couldn't read your spellbook: " .. tostring(err)) end
         if event == "PLAYER_ENTERING_WORLD" and #ranks > 0 and not db.told then
             db.told = true
-            Print("works on the game's own party and raid frames: hover one and press your TwizHeal key (Options > Keybindings > AddOns > TwizHeal), or Alt+click it. Out of combat it picks Swiftmend / Regrowth / Rejuvenation / a small heal by how hurt they are; in combat it casts your fast heal. Bind the instant key (Rejuvenation, for moving) and the emergency key (Rejuvenation then Swiftmend) too. /th window shows TwizHeal's own bars.")
+            Print("works on the game's own party and raid frames: hover one and press your TwizHeal key (Options > Keybindings > AddOns > TwizHeal), or Alt+click it (Alt+Ctrl+click: decurse). Ctrl+click a TwizHeal bar to decurse that person (Ctrl+Shift: your second cure) - works in combat. Out of combat it picks Swiftmend / Regrowth / Rejuvenation / a small heal by how hurt they are; in combat it casts your fast heal. Bind the instant key (Rejuvenation, for moving) and the emergency key (Rejuvenation then Swiftmend) too. /th window shows TwizHeal's own bars.")
         end
     end
     NS.Update()
@@ -2018,7 +2026,7 @@ SlashCmdList.TWIZHEAL = function(msg)
                 for _, k in ipairs({ "alt-type1", "alt-type2", "alt-ctrl-type1", "alt-ctrl-type2" }) do pcall(f.SetAttribute, f, k, nil) end
             end
         end
-        Print("Alt+click healing on the game's party/raid frames: " .. (db.clickCast and "on" or "off"))
+        Print("Alt+click healing (Alt+Ctrl+click decurse) on the game's party/raid frames: " .. (db.clickCast and "on" or "off"))
     elseif cmd == "danger" and n then
         db.danger = math.max(0.05, math.min(n / 100, 0.9)); Print(("anyone at %d%% or less is healed first, whatever their role"):format(db.danger * 100))
     elseif cmd == "threshold" and n then

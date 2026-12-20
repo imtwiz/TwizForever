@@ -597,7 +597,12 @@ function NS.Update()
         -- /click must match the "cast on key down" option, or the heal button ignores it
         local keyDown = GetCVarBool and GetCVarBool("ActionButtonUseKeyDown")
         local target = "TwizHealButton" .. (keyDown and " LeftButton 1" or "")
-        if TwizHealButton then lines[#lines + 1] = "/click [combat] " .. target end
+        if TwizHealButton then
+            -- 1.7.0: in a fight, Ctrl + this key decurses whoever you hover or target (TwizHeal's
+            -- Decurse macro - the game hides debuffs in combat, so you pick); without Ctrl it heals
+            lines[#lines + 1] = "/click [combat,mod:ctrl] TwizHealButton Decurse" .. (keyDown and " 1" or "")
+            lines[#lines + 1] = "/click [combat,nomod:ctrl] " .. target
+        end
         local track = NS.TrackNeeded()
         if track then
             -- in Cat Form without Track Humanoids: that first

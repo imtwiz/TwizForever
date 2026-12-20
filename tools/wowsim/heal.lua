@@ -90,3 +90,14 @@ local late = CreateFrame("Button", "LateFrame")
 ClickCastFrames[late] = true
 L("frame registered later: " .. tostring(late:GetAttribute("alt-macrotext1")))
 L("own window shown: " .. tostring(TwizHealFrame.__shown))
+-- 1.28.0: decurse in combat: Ctrl+click a bar, Alt+Ctrl+click a game frame
+local realGSI = C_Spell.GetSpellInfo
+C_Spell.GetSpellInfo = function(n) if n == "Dispel Magic" or n == "Abolish Disease" then return { name = n, spellID = 2782 } end return realGSI(n) end
+TwizHeal.Update(); SIM.Advance(0.5)
+local _c = select(2, UnitClass("player")); local _dm = TwizHeal.DecurseMacro("party1", true)
+assert(_dm ~= "", "decurse macro empty: class " .. tostring(_c) .. " combat " .. tostring(InCombatLockdown()) .. " exists " .. tostring(UnitExists("party1")))
+local bm = tostring(TwizHealBar2:GetAttribute("ctrl-macrotext1"))
+L("bar 2 ctrl-click: " .. bm:gsub("\n", " || "))
+assert(bm:find("Dispel Magic") and bm:find("Abolish Disease") and bm:find("@party1"), "Ctrl+click a bar decurses that person: " .. bm .. " | healmacro6=" .. tostring(TwizHealBar2:GetAttribute("healmacro6")))
+assert(TwizHealBar2:GetAttribute("ctrl-shift-macrotext1") == TwizHealBar2:GetAttribute("ctrl-macrotext1"), "Ctrl+Shift: same macro, second cure")
+assert(tostring(pf:GetAttribute("alt-ctrl-macrotext1")):find("TwizHealButton Decurse"), "Alt+Ctrl+click a party frame decurses")
