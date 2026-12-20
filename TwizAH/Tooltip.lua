@@ -27,6 +27,10 @@ local function OnItemTooltip(tooltip, data)
             end
         end
     end
+    -- 2.24.0: what a vendor pays, what a vendor charges, and whether vendor -> AH is a profit
+    for _, l in ipairs(ns.VendorLines and ns.VendorLines(itemID) or {}) do
+        tooltip:AddDoubleLine("|cff33ff99DW|r " .. l[1], l[2], 1, 1, 1, 1, 1, 1)
+    end
     local price, t = ns.KnownPrice(itemID)
     if not price then return end
     local net = math.floor(price * (1 - ns.S.ahCut))

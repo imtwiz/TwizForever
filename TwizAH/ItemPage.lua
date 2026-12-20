@@ -126,6 +126,13 @@ local function Build()
         page.info[i] = { l = l, r = r }
     end
     page.wearing = ns.Skin.Text(page, "muted"); page.wearing:SetPoint("BOTTOMLEFT", 12, 12); page.wearing:SetPoint("RIGHT", page, "CENTER", -14, 0)
+    -- 2.24.0: vendor prices and the vendor -> AH flip, above "Wearing"
+    page.vendor = {}
+    for i = 1, 3 do
+        local l = ns.Skin.Text(page, "small"); l:SetPoint("BOTTOMLEFT", 12, 30 + (3 - i) * 15); l:SetPoint("RIGHT", page, "CENTER", -110, 0); l:SetJustifyH("LEFT")
+        local r = ns.Skin.Text(page, "small"); r:SetPoint("TOP", l, "TOP"); r:SetPoint("RIGHT", page, "CENTER", -14, 0); r:SetWidth(94); r:SetJustifyH("RIGHT")
+        page.vendor[i] = { l = l, r = r }
+    end
     -- right: listings
     local x0 = 10
     page.head = ns.Skin.Text(page, "faint"); page.head:SetPoint("TOPLEFT", page, "TOP", x0, -44); page.head:SetText("LISTINGS")
@@ -168,10 +175,27 @@ function ns.ItemPageRefresh()
         w.l:SetText(l and l.left or ""); w.r:SetText(l and l.right or "")
     end
     page.wearing:SetText(cur.wearing and ("Wearing: " .. cur.wearing) or "")
+    local vl = ns.VendorLines(cur.itemID or (cur.link and C_Item.GetItemInfoInstant(cur.link)))
+    local first = 4 - #vl   -- bottom-aligned
+    for i, w in ipairs(page.vendor) do
+        local l = vl[i - first + 1]
+        w.l:SetText(l and l[1] or ""); w.r:SetText(l and l[2] or "")
+    end
+    -- keep the item's details clear of the vendor block
+    -- 2.24.0: only as many detail lines as fit above the vendor block / "Wearing" in this window size
+    -- the page fills the window from 66 px under its top to 12 px above its bottom
+    local fh = page:GetParent() and page:GetParent():GetHeight() or 0
+    local H = (fh > 150) and (fh - 78) or 470
+    local bottom = (#vl > 0 and (30 + 3 * 15) or 28) + 4
+    for i, w in ipairs(page.info) do
+        if 84 + i * 15 > H - bottom then w.l:SetText(""); w.r:SetText("") end
+    end
     page.status:SetText(status)
     local b = ns.buy
+    local listBottom = cur.commodity and 52 or 12   -- room for "How many" + Buy
     for i, r in ipairs(page.list) do
         local x = (not cur.commodity) and rows[i] or (cur.commodity and rows[i])
+        if x and 66 + i * 28 > H - listBottom then x = nil end   -- doesn't fit this window
         r.data = x
         if x then
             r.qty:SetText(("%dx"):format(x.qty or 1))

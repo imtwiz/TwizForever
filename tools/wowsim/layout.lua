@@ -73,9 +73,12 @@ end
 ns.UI.SetTab("DEALS"); ns.dealView = "BIDS"; ns.UI.Refresh(); check("DEALS/bids"); ns.dealView = nil
 ns.UI.SetTab("UPGRADES"); ns.extraTabs.UPGRADES.buttons[1].onClick(); ns.UI.Refresh(); check("UPGRADES/list")
 -- the item page sits 30 levels above the tab (opaque), so check it on its own
+ns.db.merchant = ns.db.merchant or {}; ns.db.merchant[100005] = { cost = 123456, npc = "Exceptionally Long Vendor Name the Third" }
+for _, sz in ipairs({ { 640, 420 }, { 720, 548 } }) do f:SetSize(sz[1], sz[2]); if f.__scripts.OnSizeChanged then f.__scripts.OnSizeChanged(f) end
 ns.UI.SetTab("SEARCH"); ns.OpenItemPage({ itemID = 100005 }); SIM.Advance(3)
 for _, p in ipairs(LC.Check(ns.ItemPageFrame(), SIM.allStubs)) do total = total + 1; SIM.log[#SIM.log + 1] = "[ITEM PAGE] " .. p end
 ns.CloseItemPage()
+end
 ns.UI.SetTab("UPGRADES"); ns.OpenUpgrade(CheapUpgrades.results[1], 5); SIM.Advance(3)
 for _, p in ipairs(LC.Check(ns.ItemPageFrame(), SIM.allStubs)) do total = total + 1; SIM.log[#SIM.log + 1] = "[UPGRADE PAGE] " .. p end
 ns.CloseItemPage()
@@ -85,4 +88,6 @@ for _, sz in ipairs({ { 640, 420 }, { 700, 480 }, { 1100, 800 } }) do
     checkAll((" @%dx%d"):format(sz[1], sz[2]))
 end
 SIM.log[#SIM.log + 1] = ("problems: " .. total)
-assert(total == 0, "layout problems: " .. total)
+local bad = {}
+for _, l in ipairs(SIM.log) do if l:find("^%[") then bad[#bad + 1] = l end end
+assert(total == 0, "layout problems: " .. total .. "\n" .. table.concat(bad, "\n"))
