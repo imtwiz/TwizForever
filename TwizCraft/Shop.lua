@@ -460,6 +460,66 @@ function NS.AHButtonText(plan)
 end
 
 ------------------------------------------------------------------------
+-- 1.18.0: double-click a step - buy just what that step needs
+------------------------------------------------------------------------
+-- a small plan with only the step's materials: what its crafts use, minus what you have
+function NS.StepShop(st, plan)
+    if not (st and st.r and st.r.reagents) then return nil end
+    local byId = {}
+    for _, e in ipairs(plan and plan.shop or {}) do byId[e.id] = e end
+    local crafts = math.max(1, st.n or math.ceil(st.crafts or 1))
+    local mini = { shop = {}, step = st, buyCost = 0 }
+    for _, g in ipairs(st.r.reagents) do
+        local need = g.qty * crafts
+        local buy = math.max(0, need - NS.Owned(g.id))
+        if buy > 0 then
+            local e = byId[g.id]
+            local unit = (e and e.unit) or (NS.AHPrice and NS.AHPrice(g.id)) or 0
+            local src = (e and e.src) or (NS.VendorBuy and NS.VendorBuy(g.id) and "vendor") or "AH"
+            mini.shop[#mini.shop + 1] = { id = g.id, need = need, buy = buy, unit = unit, src = src, cost = buy * unit }
+            mini.buyCost = mini.buyCost + buy * unit
+        end
+    end
+    return mini
+end
+
+-- the list the Buy button works on: a step you double-clicked, until it's bought, else the whole plan
+NS.shopFocus = nil
+function NS.ShopTarget(plan)
+    local f = NS.shopFocus
+    if f then
+        local left = false
+        for _, e in ipairs(f.shop) do
+            e.buy = math.max(0, e.need - NS.Owned(e.id))
+            if e.buy > 0 then left = true end
+        end
+        if left then return f, true end
+        NS.shopFocus = nil
+        NS.Print(("got everything for %s."):format(f.step.r.name))
+    end
+    return plan, false
+end
+
+function NS.BuyForStep(st, plan)
+    local mini = NS.StepShop(st, plan)
+    if not mini then return end
+    if #mini.shop == 0 then NS.Print(("you already have everything for %s."):format(st.r.name)); return end
+    NS.shopFocus = mini
+    local list = {}
+    for _, e in ipairs(mini.shop) do list[#list + 1] = e.buy .. " " .. NS.ItemName(e.id) end
+    NS.Print(("buying for %s (%d crafts): %s."):format(st.r.name, math.max(1, st.n or math.ceil(st.crafts or 1)), table.concat(list, ", ")))
+    if NS.merchantOpen then
+        NS.BuyFromVendor(mini)
+        -- what this vendor doesn't sell stays on the Buy button for the AH
+    elseif NS.ahOpen then
+        NS.AHClick(mini, "LeftButton")   -- this double-click gets the first price; the Buy button confirms
+    else
+        NS.Print("open a vendor or the Auction House - the Buy button will buy just these.")
+    end
+    if NS.RefreshUI then NS.RefreshUI() end
+end
+
+------------------------------------------------------------------------
 -- Events
 ------------------------------------------------------------------------
 local f = CreateFrame("Frame")

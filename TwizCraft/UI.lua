@@ -210,16 +210,18 @@ local function Refresh()
         end
     end
 
-    -- buy button: at a vendor or the AH
+    -- buy button: at a vendor or the AH (just one step's supplies after a double-click)
+    local target, isStep = NS.ShopTarget(plan)
     local text
     if NS.merchantOpen and NS.VendorBusy and NS.VendorBusy() then
         text = "Buying..."
     elseif NS.merchantOpen then
-        local cart, total = NS.VendorCart(plan)
+        local cart, total = NS.VendorCart(target)
         if #cart > 0 then text = ("Buy %d item%s here for %s"):format(#cart, #cart == 1 and "" or "s", NS.Money(total)) end
     elseif NS.ahOpen then
-        text = NS.AHButtonText(plan)
+        text = NS.AHButtonText(target)
     end
+    if text and isStep then text = "|cff7cc4ff" .. target.step.r.name .. ":|r " .. text end
     if text then
         y = y - 6
         frame.buyBtn:ClearAllPoints(); frame.buyBtn:SetPoint("BOTTOMLEFT", 10, FOOT + 4)
@@ -271,6 +273,7 @@ local function StepTooltip(row)
     if st.learn then GameTooltip:AddLine("Learn this recipe from your trainer first.", 0.4, 0.8, 1, true) end
     GameTooltip:AddLine("Click: craft as many as your materials allow (up to " .. st.n .. ").", 0.5, 0.8, 1, true)
     GameTooltip:AddLine("Shift-click: craft one.  Right-click: stop.", 0.5, 0.8, 1)
+    GameTooltip:AddLine("Double-click: buy just this step's materials (at a vendor or the AH).", 0.5, 0.8, 1, true)
     GameTooltip:Show()
 end
 
@@ -407,8 +410,9 @@ local function Build()
     frame.buyBtn = NS.Skin.Button(frame, "", "secondary", 300, 24)
     frame.buyBtn:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     frame.buyBtn:SetScript("OnClick", function(_, button)
-        if NS.merchantOpen then NS.BuyFromVendor(plan)
-        elseif NS.ahOpen then NS.AHClick(plan, button) end
+        local target = NS.ShopTarget(plan)
+        if NS.merchantOpen then NS.BuyFromVendor(target)
+        elseif NS.ahOpen then NS.AHClick(target, button) end
         Refresh()
     end)
     frame.buyBtn:SetScript("OnEnter", function(self)
@@ -429,6 +433,10 @@ local function Build()
     for k = 1, STEP_ROWS do
         stepRows[k] = MakeRow(StepTooltip, function(self, button)
             NS.CraftStep(self.data, plan, button)
+        end)
+        -- 1.18.0: double-click: buy that step's supplies
+        stepRows[k]:SetScript("OnDoubleClick", function(self, button)
+            if button == "LeftButton" and self.data then NS.BuyForStep(self.data, plan) end
         end)
     end
     for k = 1, NOW_ROWS do
