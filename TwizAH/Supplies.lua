@@ -29,6 +29,51 @@ local function Source(id)
     return "AH", ah
 end
 
+-- 2.27.0: what it costs to make a Craft row now: the materials you're missing for its crafts
+-- (after bags, bank and mailbox), each at its cheapest source. Returns cost, { {id, n, unit, src} }, unpriced
+function ns.CostToMake(c)
+    local times = (c.n and c.n > 0) and c.n or 1
+    local cost, parts, unpriced = 0, {}, false
+    for _, g in ipairs(c.r and c.r.reagents or {}) do
+        local miss = math.max(0, g.qty * times - Have(g.id))
+        if miss > 0 then
+            local src, unit = Source(g.id)
+            if unit then cost = cost + unit * miss else unpriced = true end
+            parts[#parts + 1] = { id = g.id, n = miss, unit = unit, src = src }
+        end
+    end
+    return cost, parts, unpriced
+end
+
+-- 2.27.0: the two costs of making something: every material at today's cheapest price, and only
+-- what you're missing. r = recipe { reagents, made }, times = crafts. Returns full, missing, unpriced
+function ns.RecipeCosts(r, times)
+    times = times or 1
+    local full, missing, unpriced = 0, 0, false
+    for _, g in ipairs(r and r.reagents or {}) do
+        local need = g.qty * times
+        local _, unit = Source(g.id)
+        if unit then
+            full = full + unit * need
+            missing = missing + unit * math.max(0, need - Have(g.id))
+        else
+            unpriced = true
+        end
+    end
+    return full, missing, unpriced
+end
+
+-- product item -> one of your known recipes (refreshed every 10 s)
+local byOut, byOutAt = nil, 0
+function ns.RecipeFor(itemID)
+    if not byOut or GetTime() - byOutAt > 10 then
+        byOut, byOutAt = {}, GetTime()
+        local ok, list = pcall(ns.KnownRecipes)
+        for _, r in ipairs(ok and list or {}) do byOut[r.out] = r end
+    end
+    return byOut[itemID]
+end
+
 -- picked crafts (saved): key = product item + recipe
 function ns.CraftKey(c)
     return tostring(c.r.out) .. ":" .. tostring(c.r.spell or c.r.name or "")

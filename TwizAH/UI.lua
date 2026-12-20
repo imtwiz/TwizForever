@@ -66,10 +66,10 @@ local SMELT_COLS = {
 
 local CRAFT_COLS = {
     { key = "item",    title = "Make",         w = 160, j = "LEFT" },
-    { key = "prof",    title = "Profession",   w = 80,  j = "LEFT" },
+    { key = "prof",    title = "Profession",   w = 72,  j = "LEFT" },
     { key = "n",       title = "How many",     w = 60,  j = "RIGHT" },
     { key = "mats",    title = "Mats if sold", w = 80,  j = "RIGHT" },
-    { key = "supply",  title = "Buy",          w = 70,  j = "RIGHT" },
+    { key = "supply",  title = "Cost to make", w = 78,  j = "RIGHT" },   -- 2.27.0: missing materials now
     { key = "product", title = "Crafted sells", w = 85, j = "RIGHT" },
     { key = "diff",    title = "Gain",         w = 75,  j = "RIGHT" },
     { key = "verdict", title = "Do this",      w = 75,  j = "CENTER" },
@@ -136,7 +136,7 @@ local CRAFT_SORT = {
     prof    = { text = true,  v = function(c) return (c.r.prof or ""):lower() end },
     n       = { v = function(c) return (c.n or 0) * (c.r.made or 1) end },
     mats    = { v = function(c) return c.kind == "FLIP" and -1 or (c.matsValue or 0) end },
-    supply  = { v = function(c) return c.supplies or 0 end },
+    supply  = { v = function(c) return (ns.CostToMake and ns.CostToMake(c)) or 0 end },
     product = { v = function(c) return c.product or 0 end },
     diff    = { v = function(c) return c.diff or -1e12 end },
     verdict = { text = true,  v = function(c) return ns.CRAFT_TEXT and (ns.CRAFT_TEXT[c.verdict] or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):lower() or (c.verdict or "") end },
@@ -380,6 +380,21 @@ local function RowTooltip(row)
         end
         if c.product then
             GameTooltip:AddDoubleLine(("Crafted %d sell for (%s)"):format(c.n * c.r.made, c.productVia or "AH"), ns.Money(c.product), 1, 1, 1)
+        end
+        -- 2.27.0: cost to make right now: only what you're missing
+        local toMake, miss, unpriced = ns.CostToMake(c)
+        GameTooltip:AddLine(" ")
+        local fullCost = ns.RecipeCosts(c.r, (c.n and c.n > 0) and c.n or 1)
+        GameTooltip:AddDoubleLine(("Cost to make %d at market (all materials)"):format((c.n and c.n > 0) and c.n or 1), ns.Money(math.floor(fullCost)), 1, 0.82, 0, 1, 1, 1)
+        if #miss == 0 then
+            GameTooltip:AddLine("Cost to make: nothing - you have every material.", 0.56, 0.88, 0.56)
+        else
+            GameTooltip:AddDoubleLine("Cost to make (what you're missing)", ns.Money(math.floor(toMake)) .. (unpriced and " +?" or ""), 1, 0.82, 0, 1, 1, 1)
+            for _, m in ipairs(miss) do
+                GameTooltip:AddDoubleLine(("  %d x %s"):format(m.n, C_Item.GetItemInfo(m.id) or ("item " .. m.id)),
+                    m.unit and (("%s  %s"):format(m.src == "VENDOR" and "vendor" or "AH", ns.Money(math.floor(m.unit * m.n)))) or "|cffff7070no price yet|r",
+                    1, 1, 1, 0.8, 0.8, 0.8)
+            end
         end
         if c.kind == "FLIP" then
             local demand = ns.MarketStats(c.r.out)
@@ -1062,7 +1077,10 @@ local function FillCraftRow(row, c)
     x[2]:SetText("|cffaaaaaa" .. (c.r.prof or "") .. "|r")
     x[3]:SetText(c.kind == "FLIP" and ("|cff40c0ff%d|r"):format(c.n * c.r.made) or tostring(c.n * c.r.made))
     x[4]:SetText(c.kind == "FLIP" and "|cff808080-|r" or ns.Money(c.matsValue or 0))
-    x[5]:SetText((c.supplies or 0) > 0 and ns.Money(c.supplies) or "")
+    -- 2.27.0: cost to make = the materials you're missing for these crafts, at today's prices
+    local toMake, _, unpriced = ns.CostToMake(c)
+    x[5]:SetText(toMake > 0 and (ns.Money(math.floor(toMake)) .. (unpriced and "|cffff7070+?|r" or ""))
+        or (unpriced and "|cffff7070?|r" or "|cff8fe08fHave all|r"))
     x[6]:SetText(c.product and ns.Money(c.product) or "")
     if c.diff then
         x[7]:SetText((c.diff >= 0 and "|cff40ff40+" or "|cffffd100-") .. ns.Money(math.abs(c.diff)) .. "|r")

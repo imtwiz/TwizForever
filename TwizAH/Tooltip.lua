@@ -31,6 +31,15 @@ local function OnItemTooltip(tooltip, data)
     for _, l in ipairs(ns.VendorLines and ns.VendorLines(itemID) or {}) do
         tooltip:AddDoubleLine("|cff33ff99DW|r " .. l[1], l[2], 1, 1, 1, 1, 1, 1)
     end
+    -- 2.27.0: something you can craft: what one craft costs at market, and with what you have
+    local rec = ns.RecipeFor and ns.RecipeFor(itemID)
+    if rec then
+        local full, missing, unpriced = ns.RecipeCosts(rec, 1)
+        local each = (rec.made or 1) > 1 and (" (makes %d)"):format(rec.made) or ""
+        tooltip:AddDoubleLine("|cff33ff99DW|r Cost to make" .. each .. ", market", ns.Money(math.floor(full)) .. (unpriced and " +?" or ""), 1, 1, 1, 1, 1, 1)
+        tooltip:AddDoubleLine("|cff33ff99DW|r Cost to make, with what you have",
+            missing > 0 and ns.Money(math.floor(missing)) or "|cff8fe08fhave all|r", 1, 1, 1, 1, 1, 1)
+    end
     local price, t = ns.KnownPrice(itemID)
     if not price then return end
     local net = math.floor(price * (1 - ns.S.ahCut))
