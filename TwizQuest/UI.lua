@@ -378,6 +378,24 @@ end
 
 local function Build()
     frame = CreateFrame("Frame", "TwizQuestFrame", UIParent, "BackdropTemplate")
+    -- 1.27.3: the window holds a secure button, so the game blocks showing/hiding it in a fight
+    -- ("TwizQuest was blocked from calling TwizQuestFrame:Hide()") - wait for the fight to end
+    local pendingShow
+    local function SetWindow(on)
+        NS.db.shown = on
+        if InCombatLockdown() then
+            pendingShow = on
+            NS.Print(on and "opens when this fight ends." or "closes when this fight ends.")
+            return
+        end
+        pendingShow = nil
+        frame:SetShown(on)
+        if on then Refresh() end
+    end
+    NS.SetWindowShown = SetWindow
+    local regen = CreateFrame("Frame")
+    regen:RegisterEvent("PLAYER_REGEN_ENABLED")
+    regen:SetScript("OnEvent", function() if pendingShow ~= nil then SetWindow(pendingShow) end end)
     frame:SetSize(DEFAULT_W, 300)
     frame:SetPoint("RIGHT", UIParent, "RIGHT", -60, 60)
     frame:SetMovable(true); frame:EnableMouse(true); frame:SetClampedToScreen(true)
@@ -406,7 +424,7 @@ local function Build()
     S.Divider(frame, head)
     local title = S.Text(head, "title")
     title:SetPoint("LEFT", PAD, 0); title:SetText("TwizQuest")
-    local close = S.IconButton(head, "x", "Close (/tq to reopen)", function() frame:Hide(); NS.db.shown = false end)
+    local close = S.IconButton(head, "x", "Close (/tq to reopen)", function() NS.SetWindowShown(false) end)
     close:SetPoint("RIGHT", -8, 0)
     local planBtn = S.Button(head, "Plan", "ghost", 44, 24, function() NS.Replan() end)
     planBtn:SetPoint("RIGHT", close, "LEFT", -2, 0)
@@ -578,7 +596,9 @@ local function Build()
             resizing = true; Layout(); Refresh(); resizing = false
         end })
     Layout()
-    if not NS.db.shown then frame:Hide() end
+    if not NS.db.shown then
+        if InCombatLockdown() then pendingShow = false else frame:Hide() end
+    end
 end
 
 ------------------------------------------------------------------------
@@ -1295,8 +1315,7 @@ SlashCmdList.QUESTROUTE = function(msg)
     cmd = (cmd or ""):lower()
     local n = tonumber(rest)
     if cmd == "" then
-        if frame:IsShown() then frame:Hide(); NS.db.shown = false
-        else frame:Show(); NS.db.shown = true; Refresh() end
+        NS.SetWindowShown(not frame:IsShown())
     elseif cmd == "unskip" then NS.UnskipAll(); NS.Print("skipped quests are back in the plan.")
     elseif cmd == "plan" then NS.Replan()
     elseif cmd == "size" or cmd == "scale" then NS.resetSize(); NS.Print("window size reset")

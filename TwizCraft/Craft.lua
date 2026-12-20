@@ -349,12 +349,12 @@ ev:SetScript("OnEvent", function(_, event, unit)
         local want = pendingOpen
         if GetTime() - want.at > 10 then pendingOpen = nil
         elseif OpenLine() == want.line then
-            C_Timer.After(0.4, function()
-                if pendingOpen == want then
-                    local ok, err = pcall(CraftAllInner, nil, true)
-                    if not ok then NS.Print("Craft All hit an error: " .. tostring(err)) end
-                end
-            end)
+            -- 1.16.1: starting a craft needs a real click or key press - one from a timer is blocked
+            -- (and lands in your error log), so just say the window is ready
+            pendingOpen = nil
+            local prof = NS.Char().profs[want.line]
+            NS.Print(("%s is open - press Craft All (or spin your mouse wheel) to start."):format(prof and prof.name or "Your profession"))
+            C_Timer.After(0.3, NS.UpdateCraftWheel)
         end
     end
     C_Timer.After(0.3, NS.UpdateCraftWheel)
