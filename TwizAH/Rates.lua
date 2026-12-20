@@ -248,7 +248,9 @@ function ns.Rates_RecordPost(it, r)
     if not name or not r then return end
     local list = db.pendingPosts[name]
     if not list then list = {}; db.pendingPosts[name] = list end
-    table.insert(list, { id = it.itemID, d = r.duration, t = time() })
+    -- 2.26.0: quantity, price and deposit too, for the P&L
+    table.insert(list, { id = it.itemID, d = r.duration, t = time(), q = it.isCommodity and it.qty or 1, u = r.postUnit,
+        dep = r.deposit })
     -- forget posts older than 3 days
     while list[1] and time() - list[1].t > 3 * 86400 do table.remove(list, 1) end
 end
@@ -282,6 +284,11 @@ function ns.RecordOutcome(name, kind)
     local o = db.outcomes[id]
     if not o then o = { s = 0, e = 0 }; db.outcomes[id] = o end
     if kind == "sold" then o.s = o.s + 1 else o.e = o.e + 1 end
+    -- 2.26.0: crafted items' P&L
+    if post and post.q and post.u then
+        if kind == "sold" and ns.LedgerSold then ns.LedgerSold(id, post.q, math.floor(post.u * post.q * (1 - ((ns.S and ns.S.ahCut) or 0.05))))
+        elseif kind ~= "sold" and ns.LedgerExpired then ns.LedgerExpired(id, post.dep) end
+    end
     if post then
         local m = db.myRates[post.d or 2]
         if m then if kind == "sold" then m.s = m.s + 1 else m.e = m.e + 1 end end

@@ -88,10 +88,11 @@ local TABS = {
     { key = "RECIPES", label = "Recipes" },
     { key = "QUESTS",  label = "Quests" },
     { key = "UPGRADES", label = "Upgrades" },
+    { key = "PNL",     label = "P&L" },
 }
 -- 2.16.0: Search first, Briefing last
 local MAIN_TABS = { "SEARCH", "BAGS", "DEALS", "MOVERS", "RECIPES", "QUESTS", "AUCTIONS" }
-local MORE_TABS = { "UPGRADES", "SMELT", "CRAFT", "SESSION" }   -- 2.19.0: Briefing tab removed
+local MORE_TABS = { "UPGRADES", "SMELT", "CRAFT", "PNL", "SESSION" }   -- 2.19.0: Briefing tab removed
 local function TabLabel(key)
     for _, t in ipairs(TABS) do if t.key == key then return t.label end end
     return key
