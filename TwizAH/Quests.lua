@@ -285,8 +285,9 @@ end
 -- the tab
 ------------------------------------------------------------------------
 local function QuestText(e)
-    local t = e.quests[1] or "?"
-    if #e.quests > 1 then t = t .. (" +%d"):format(#e.quests - 1) end
+    local qs = e.quests or {}
+    local t = qs[1] or "?"
+    if #qs > 1 then t = t .. (" +%d"):format(#qs - 1) end
     return t
 end
 
@@ -334,7 +335,7 @@ table.insert(ns.UI_RegisterLater, function(UI)
         end,
         tooltip = function(e)
             GameTooltip:AddLine(" ")
-            for _, q in ipairs(e.quests) do GameTooltip:AddLine("Quest: " .. q, 1, 0.82, 0) end
+            for _, q in ipairs(e.quests or {}) do GameTooltip:AddLine("Quest: " .. q, 1, 0.82, 0) end
             GameTooltip:AddDoubleLine("You still need", e.need, 1, 1, 1, 1, 1, 1)
             if (e.inMail or 0) > 0 then GameTooltip:AddDoubleLine("Already bought (in your mailbox)", e.inMail, 0.6, 1, 0.6, 0.6, 1, 0.6) end
             if (e.avail or 0) > 0 then

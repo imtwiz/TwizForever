@@ -360,7 +360,8 @@ local function RowTooltip(row)
     GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
     if ns.extraTabs[tab] then
         Resolve(d); ShowItemTooltip(d)
-        if ns.extraTabs[tab].tooltip then ns.extraTabs[tab].tooltip(d) end
+        -- 2.26.1: a row can still hold the last tab's data for a moment after you switch: never error on it
+        if ns.extraTabs[tab].tooltip then pcall(ns.extraTabs[tab].tooltip, d) end
         GameTooltip:Show()
         return
     end
@@ -618,6 +619,7 @@ end
 
 local function SetTab(t)
     tab = t; offset = 0
+    for _, row in ipairs(rows) do row.data = nil end   -- 2.26.1: no hovering the last tab's rows
     frame.listTop:ClearAllPoints()
     local xdef = ns.extraTabs[t]
     frame.listTop:SetPoint("TOPLEFT", 12 + (xdef and xdef.listLeft or 0), (t == "DEALS" and -92 or -64) - TOP - (xdef and xdef.listDown or 0))
