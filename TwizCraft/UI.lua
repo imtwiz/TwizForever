@@ -576,6 +576,9 @@ SlashCmdList.CRAFTROUTE = function(msg)
         NS.RefreshAll()
     elseif cmd == "find" then
         NS.Find(rest)
+    elseif cmd == "buy" and rest:match("^%d+%s+%S") then
+        local n, name = rest:match("^(%d+)%s+(.+)$")
+        NS.BuyAmountByName(tonumber(n), name)
     elseif cmd == "buy" then
         if NS.merchantOpen then NS.BuyFromVendor(plan) else NS.Print("open a vendor first (AH purchases need the button: one click per purchase).") end
     elseif cmd == "size" or cmd == "scale" then
@@ -604,6 +607,7 @@ SlashCmdList.CRAFTROUTE = function(msg)
         print("  /tc resell     count AH resale of what you craft (default: vendor value)")
         print("  /tc odds       skill-up odds learned from your crafting")
         print("  /tc buy        at a vendor: buy everything on your list it sells")
+        print("  /tc buy 100 soothing spices   at a vendor: buy any amount (or Alt-click the item)")
         print("  /tc refresh    re-read recipes (profession window open) and re-plan")
         print("  /tc readall    read every crafting profession now (on|off: do it at login)")
         print("  /tc orders     craft orders automatic (default) or manual")

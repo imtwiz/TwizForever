@@ -325,6 +325,87 @@ function NS.BuyFromVendor(plan)
 end
 
 ------------------------------------------------------------------------
+-- 1.16.0: buy ANY amount from a vendor (the game's box stops at one stack).
+-- Alt-click an item on the vendor, or /tc buy <amount> <name>. Buys a stack at a time.
+------------------------------------------------------------------------
+function NS.BuyAmount(id, n)
+    if not NS.merchantOpen then NS.Print("open a vendor first."); return end
+    if queue then NS.Print("already buying - wait for it to finish."); return end
+    if OtherBusy() then NS.Print("TwizChef is buying here right now - try again when it's done."); return end
+    n = math.floor(tonumber(n) or 0)
+    if n <= 0 then return end
+    local o = MerchantIndex()[id]
+    if not o then NS.Print("this vendor doesn't sell that for gold."); return end
+    local purchases = math.ceil(n / o.bundle)
+    if o.avail > 0 and purchases > o.avail then
+        purchases = o.avail
+        NS.Print(("the vendor only has %d left - buying those."):format(o.avail * o.bundle))
+    end
+    local cost = purchases * o.price
+    if GetMoney() < cost then NS.Print(("that costs %s - not enough gold."):format(NS.Money(cost))); return end
+    local name = C_Item.GetItemInfo(id) or ("item " .. id)
+    NS.Print(("buying %d %s for %s."):format(purchases * o.bundle, name, NS.Money(cost)))
+    StartVendor({ { id = id, n = purchases * o.bundle, offer = o, cost = cost } })
+end
+
+function NS.BuyAmountByName(n, name)
+    if not NS.merchantOpen then NS.Print("open a vendor first."); return end
+    local want = (name or ""):lower():gsub("^%s+", ""):gsub("%s+$", "")
+    local hit
+    for i = 1, (GetMerchantNumItems() or 0) do
+        local id = GetMerchantItemID and GetMerchantItemID(i)
+        local nm = id and C_Item.GetItemInfo(id)
+        if nm and nm:lower() == want then hit = id; break end
+        if nm and not hit and nm:lower():find(want, 1, true) then hit = id end
+    end
+    if not hit then NS.Print(("this vendor doesn't sell \"%s\"."):format(name or "")); return end
+    NS.BuyAmount(hit, n)
+end
+
+StaticPopupDialogs["TWIZCRAFT_BUY_AMOUNT"] = {
+    text = "TwizCraft: buy how many %s?",
+    button1 = "Buy", button2 = CANCEL or "Cancel",
+    hasEditBox = true, maxLetters = 5,
+    OnShow = function(self)
+        local eb = self.editBox or self.EditBox
+        if eb then eb:SetNumeric(true); eb:SetText(""); eb:SetFocus() end
+    end,
+    OnAccept = function(self, id)
+        local eb = self.editBox or self.EditBox
+        NS.BuyAmount(id, eb and eb:GetText())
+    end,
+    EditBoxOnEnterPressed = function(self)
+        local parent = self:GetParent()
+        local id = parent and parent.data
+        NS.BuyAmount(id, self:GetText())
+        if parent then parent:Hide() end
+    end,
+    EditBoxOnEscapePressed = function(self) local p = self:GetParent(); if p then p:Hide() end end,
+    timeout = 0, hideOnEscape = true, preferredIndex = 3,
+}
+
+-- Alt-click an item on the vendor: ask how many
+function NS.AskBuyAmount(index)
+    local id = GetMerchantItemID and GetMerchantItemID(index)
+    if not id then return end
+    local link = GetMerchantItemLink and GetMerchantItemLink(index) or C_Item.GetItemInfo(id)
+    StaticPopup_Show("TWIZCRAFT_BUY_AMOUNT", link or ("item " .. id), nil, id)
+end
+do
+    local function OnClick(self)
+        if IsAltKeyDown() and NS.merchantOpen and self and self.GetID then NS.AskBuyAmount(self:GetID()) end
+    end
+    if MerchantItemButton_OnModifiedClick then
+        hooksecurefunc("MerchantItemButton_OnModifiedClick", function(self) OnClick(self) end)
+    else
+        for i = 1, (MERCHANT_ITEMS_PER_PAGE or 12) do
+            local b = _G["MerchantItem" .. i .. "ItemButton"]
+            if b then b:HookScript("OnClick", OnClick) end
+        end
+    end
+end
+
+------------------------------------------------------------------------
 -- Buying on the AH: click to get the price, click again to confirm
 ------------------------------------------------------------------------
 NS.ah = { state = nil }   -- nil | "pricing" | "confirm" | "buying"

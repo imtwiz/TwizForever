@@ -32,6 +32,7 @@ function SpellIsTargeting() return false end
 function IsFlying() return false end
 function UnitOnTaxi() return false end
 function IsShiftKeyDown() return SIM.shift or false end
+function IsAltKeyDown() return SIM.alt or false end
 function hooksecurefunc(a, b, c)
     if type(a) == "table" then local orig = a[b] a[b] = function(...) local r = { orig(...) } c(...) return unpack(r) end
     else local orig = _G[a] _G[a] = function(...) local r = { orig(...) } b(...) return unpack(r) end end
