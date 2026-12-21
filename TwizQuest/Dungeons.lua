@@ -45,7 +45,14 @@ G.FOREVER_DUNGEONS = {
 -- six Shaper's Terrace quests (Panic at the Digsite, Mapping the Way Forward, Digestible Research,
 -- The Dark Crystal, Crystalline Elements, Essence of Seeping Slimes) under 16985, an Un'Goro
 -- sub-area, so the guide never showed them
-G.DUNGEON_ALIAS = { [16985] = 16667 }
+G.DUNGEON_ALIAS = {
+    [16985] = 16667,
+    -- 1.29.0: every Ruins of Lordaeron quest is filed under the outdoor Ruins of Lordaeron (153), so
+    -- the dungeon listed none of its ten quests
+    [153] = 16611,
+    -- Questie lists Dire Maul's wings as dungeons of their own, all named "Dire Maul"
+    [10022] = 2557, [10023] = 2557, [10024] = 2557, [10025] = 2557, [10026] = 2557, [10027] = 2557,
+}
 
 -- 1.28.0: Blackrock Mountain as three dungeons. Questie files Lower and Upper Blackrock Spire as one
 -- "Blackrock Spire" (1583); the Upper Spire quests go under their own entry here (7307, the area ID
@@ -72,8 +79,36 @@ G.QUEST_DUNGEON = {
     [7761] = 7307, -- Blackhand's Command
     [8989] = 7307, -- The Right Piece of Lord Valthalak's Amulet
     [8995] = 7307, -- Mea Culpa, Lord Valthalak
+    [6821] = 7307, -- Eye of the Emberseer (Pyroguard Emberseer)
     [3906] = 1584, -- Disharmony of Flame (Overmaster Pyron, at the Depths' door)
     [4262] = 1584, -- Overmaster Pyron
+
+    -- 1.29.0 audit: quests done inside a dungeon that Questie files under a zone, a class or a
+    -- profession (found by where every one of their targets spawns, checked against the WoW Forever
+    -- dungeon quest lists online)
+    [98423] = 16919, -- The Treaty of Understanding (Hall of Thanes)
+    [97290] = 16611, -- Unending Torment (the one filed under Undercity)
+    [5306] = 1583,   -- Snakestone of the Shadow Huntress (Shadow Hunter Vosh'gajin)
+    [8994] = 1583,   -- Final Preparations (Bodley: bracers and Blackrock oil from the Spire)
+    [6822] = 2717, [6824] = 2717, [7786] = 2717,   -- The Molten Core, Hands of the Enemy, Thunderaan
+    [7635] = 2159,   -- A Proper String (hunter)
+    [79360] = 491, [96264] = 491,   -- Elemental Aid (shaman)
+    [1951] = 796,    -- Rituals of Power (mage)
+    [78676] = 796,   -- The Eye of Bhossca (rogue)
+    [7629] = 2057,   -- Imp Delivery (warlock)
+    [7668] = 2057, [8258] = 2057, [97169] = 2057,  -- The Darkreaver Menace (shaman)
+    [5305] = 2017, [8869] = 2017, [5307] = 2017,   -- Sweet Serenity, Corruption
+    [8953] = 2017, [9018] = 2017, [84181] = 2017, [84189] = 2017,  -- Anthion's Parting Words (mage)
+    [84330] = 2017,  -- A Wee Bit O' Necromancy (paladin)
+    [4143] = 1477, [4146] = 1477,  -- Haze of Evil, Zapper Fuel
+    [8232] = 1477, [8236] = 1477, [8253] = 1477, [8257] = 1477, [8413] = 1477,  -- Sunken Temple class quests
+    [8418] = 1477, [8422] = 1477, [8425] = 1477, [9053] = 1477,                 -- (A Better Ingredient: druid)
+    [1192] = 1337,   -- Indurium Ore
+    [1956] = 1337,   -- Power in Uldaman (mage)
+    [80411] = 1176,  -- The Talisman of Kazdor (rogue)
+    [7463] = 2557,   -- Arcane Refreshment (mage)
+    [7581] = 2557, [7631] = 2557,  -- The Prison's Bindings, Dreadsteed of Xoroth (warlock)
+    [99187] = 16554, -- The Reliquary of Tyr (paladin)
 }
 
 local function DungeonOf(area)
