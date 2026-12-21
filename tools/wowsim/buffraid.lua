@@ -54,4 +54,12 @@ UnitIsUnit = function(a, b) local x, y = units[a], units[b]; return a == b or (x
 local line = NS.CastLine("Mark of the Wild", "nameplate5", 1)
 L("cast line: " .. line)
 assert(line:find("@raid2,exists,help,nodead"), "stable raid token + guard")
+-- hidden GUIDs and a hidden UnitIsUnit answer must not break anything
+UnitGUID = function() return SECRET end
+UnitIsUnit = function() return SECRET end
+NS.NoteCast("raid2", "motw")
+assert(type(NS.Missing()) == "table", "Missing still works with hidden GUIDs")
+local l2 = NS.CastLine("Mark of the Wild", "nameplate5", 1)
+assert(l2:find("@nameplate5,exists"), "no raid slot found, but no error")
+NS.Update(); SIM.Advance(0.5)
 L("ok")

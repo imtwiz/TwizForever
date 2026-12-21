@@ -189,13 +189,19 @@ end
 -- (or hides) never gets cast again and again
 local recent = {}
 local RECENT = 8
+-- 1.7.4: the game can hide a GUID (a secret value) - indexing a table with it is an error that
+-- stopped the whole key from updating. Fall back to the unit token.
+local function Who(unit)
+    local ok, g = pcall(UnitGUID, unit)
+    if ok and type(g) == "string" and not (issecretvalue and issecretvalue(g)) then return g end
+    return unit
+end
 local function JustCast(unit, key)
-    local g = UnitGUID(unit) or unit
-    local t = recent[g .. ":" .. key]
+    local t = recent[Who(unit) .. ":" .. tostring(key)]
     return t and GetTime() - t < RECENT
 end
 function NS.NoteCast(unit, key)
-    if unit and key then recent[(UnitGUID(unit) or unit) .. ":" .. key] = GetTime() end
+    if unit and key then recent[Who(unit) .. ":" .. tostring(key)] = GetTime() end
 end
 
 local function UsesMana(unit)
@@ -425,14 +431,19 @@ end
 -- 1.7.3: nameplate / mouseover / target tokens point at someone else (or nobody) a moment
 -- later - in a raid full of nameplates that made the cast fall back to you. Use their raid or
 -- party slot when they're in your group; that one doesn't move.
+-- UnitIsUnit can answer with a hidden (secret) boolean: never test one directly
+local function Same(a, b)
+    local ok, r = pcall(UnitIsUnit, a, b)
+    return ok and not (issecretvalue and issecretvalue(r)) and r == true
+end
 local function Stable(u)
     if not u or u == "player" or u:match("^party%d") or u:match("^raid%d") then return u end
     if UnitIsUnit then
-        if UnitIsUnit(u, "player") then return "player" end
+        if Same(u, "player") then return "player" end
         if IsInRaid and IsInRaid() then
-            for i = 1, 40 do local t = "raid" .. i; if UnitExists(t) and UnitIsUnit(u, t) then return t end end
+            for i = 1, 40 do local t = "raid" .. i; if UnitExists(t) and Same(u, t) then return t end end
         else
-            for i = 1, 4 do local t = "party" .. i; if UnitExists(t) and UnitIsUnit(u, t) then return t end end
+            for i = 1, 4 do local t = "party" .. i; if UnitExists(t) and Same(u, t) then return t end end
         end
     end
     return u
@@ -450,7 +461,10 @@ function NS.CastLine(spell, unit, n)
     b:SetAttribute("spell", r.id)
     b:SetAttribute("unit", unit)
     local keyDown = GetCVarBool and GetCVarBool("ActionButtonUseKeyDown")
-    return ("/click [nocombat,@%s,exists,help,nodead] TwizBuffCast%d%s"):format(unit, n or 1, keyDown and " LeftButton 1" or ""), r
+    -- you / your party or raid: the plain line that always worked; a nameplate, target or
+    -- mouseover token can go stale, so that one only fires if the person is still there
+    local guard = GroupUnit(unit) and "[nocombat]" or ("[nocombat,@%s,exists,help,nodead]"):format(unit)
+    return ("/click %s TwizBuffCast%d%s"):format(guard, n or 1, keyDown and " LeftButton 1" or ""), r
 end
 
 -- Nearest friend: the closest friendly player who's missing your main buff (Mark of the Wild,
@@ -607,7 +621,17 @@ local function SetWheel(on)
     wheelBound = on
 end
 
-function NS.Update()
+local UpdateInner
+-- 1.7.4: an error while building the macro used to leave the key dead without a word
+local warned
+function NS.Update(...)
+    local ok, err = pcall(UpdateInner, ...)
+    if not ok and not warned then
+        warned = true
+        print("|cff66ddffTwizBuff:|r couldn't update the buff key - please report: " .. tostring(err))
+    end
+end
+UpdateInner = function()
     if not db then return end
     if not frame then Build() end
     -- in combat the key can't change and the game may refuse aura reads: wait for the fight to end
