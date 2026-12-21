@@ -156,8 +156,9 @@ function Stub.EnableMouse(self, v) self.__mouse = v and true or false end
 function Stub.IsMouseEnabled(self) return self.__mouse ~= false end
 function Stub.GetNumChildren(self) return 0 end
 function Stub.GetID(self) return 1 end
-function Stub.GetVerticalScroll(self) return 0 end
-function Stub.GetVerticalScrollRange(self) return 0 end
+function Stub.GetVerticalScroll(self) return self.__vscroll or 0 end
+function Stub.SetVerticalScroll(self, v) self.__vscroll = v end
+function Stub.GetVerticalScrollRange(self) return self.__vrange or 0 end
 function Stub.GetMinMaxValues(self) return 0, 100 end
 function Stub.GetCursorPosition(self) return 0 end
 function Stub.GetNumber(self) return tonumber(self.__text) or 0 end

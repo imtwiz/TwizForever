@@ -47,6 +47,7 @@ local names = {}; for _, d in ipairs(list) do names[#names + 1] = d.name .. ":" 
 L("zones: " .. table.concat(names, ", "))
 assert(#list == 2, "Elwynn and Westfall")
 -- opens on the zone you're in
+ns.db.zoneAutoWay2 = true
 SlashCmdList.QUESTROUTE("zone")
 local fr = TwizQuestZoneFrame
 assert(fr and fr:IsShown() and ns.db.zonePick == 12, "opened: fr=" .. tostring(fr) .. " shown=" .. tostring(fr and fr:IsShown()) .. " pick=" .. tostring(ns.db.zonePick) .. " cur=" .. tostring(ns.DungeonGuide.CurrentArea()))
@@ -71,6 +72,18 @@ assert(#yds >= 2 and yds[#yds] > 0, "distances on chain lines:\n" .. all)
 local farAt, nearAt = all:find("Far Thug Hunt", 1, true), all:find("Old Gray Errand", 1, true)
 assert(farAt and nearAt and nearAt < farAt, "far chain after near ones:\n" .. all)
 for i = 2, #yds do assert(yds[i - 1] <= yds[i], "sorted by distance:\n" .. all) end
+-- 1.30.0: walking around doesn't reshuffle the list or scroll it; distances update in place
+local function order() local t = {}; for _, r in ipairs(Z.Rows()) do if r:IsShown() then local x = plain(r.text:GetText()); x = x:match("^ (.-) from ") or x:gsub("%s*· %d+ yd$", ""); t[#t + 1] = x end end; return table.concat(t, "\n") end
+local before = order()
+fr.scroll.__vrange = 200; fr.scroll:SetVerticalScroll(120)
+local opx, opy = SIM.px, SIM.py
+SIM.px, SIM.py = -5000, 9000          -- now the far chain is the nearest
+fr:GetScript("OnUpdate")(fr, 3)
+assert(order() == before, "rows moved on the 2s tick:\nBEFORE\n" .. before .. "\nAFTER\n" .. order())
+assert(fr.scroll:GetVerticalScroll() == 120, "scroll kept: " .. tostring(fr.scroll:GetVerticalScroll()))
+L("moved: list order and scroll position kept")
+SIM.px, SIM.py = opx, opy
+fr:GetScript("OnUpdate")(fr, 3)
 -- take Goldshire Business (doing): NEXT shows the nearest Defias Thug spot, waypoint there
 done[110] = true; log[111] = "doing"
 for _, id in ipairs({ 100, 101, 102, 103, 113 }) do done[id] = true end

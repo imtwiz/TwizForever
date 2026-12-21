@@ -265,7 +265,7 @@ function G.Chains(area, kind)
         chains[#chains + 1] = { root = id, steps = c }
     end
     -- drop a chain whose dungeon quest already appears inside a longer one
-    table.sort(chains, function(a, b) return #a.steps > #b.steps end)
+    table.sort(chains, function(a, b) if #a.steps ~= #b.steps then return #a.steps > #b.steps end return a.root < b.root end)
     local keep = {}
     for _, c in ipairs(chains) do
         if not shownIn[c.root] then
@@ -273,7 +273,11 @@ function G.Chains(area, kind)
             for _, s in ipairs(c.steps) do shownIn[s] = true end
         end
     end
-    table.sort(keep, function(a, b) return (NS.Q(a.root, "questLevel") or 0) < (NS.Q(b.root, "questLevel") or 0) end)
+    table.sort(keep, function(a, b)
+        local la, lb = NS.Q(a.root, "questLevel") or 0, NS.Q(b.root, "questLevel") or 0
+        if la ~= lb then return la < lb end
+        return a.root < b.root   -- 1.30.0: same level - always the same order, so rows don't jump
+    end)
     return keep
 end
 
@@ -542,7 +546,8 @@ local function NewGuide(cfg)
     function W.Rows() return rows end
     function W.Frame() return frame end
     local function Pick() return NS.db[cfg.pickKey] end
-    local function Auto() return NS.db[cfg.autoKey] ~= false end
+    -- 1.30.0: off unless you turn it on (it kept moving your arrow to each next step by itself)
+    local function Auto() return NS.db[cfg.autoKey] == true end
 
     local function Build()
         frame = CreateFrame("Frame", cfg.frameName, UIParent, "BackdropTemplate")
@@ -601,7 +606,7 @@ local function NewGuide(cfg)
         sf:SetScrollChild(frame.content)
         frame.scroll = sf
 
-        frame:SetScript("OnShow", function() W.Refresh() end)
+        frame:SetScript("OnShow", function() W.Refresh(true) end)
         frame:SetScript("OnHide", function()
             if active == W then
                 active = nil
@@ -647,8 +652,11 @@ local function NewGuide(cfg)
     end
 
     local TITLE = { turnin = "Turn in: ", pickup = "Pick up: ", doing = "", level = "Pick up: ", later = "Pick up: " }
-    function W.Refresh()
+    -- resort: put the zone guide back in closest-first order (opening it, a quest changing);
+    -- the 2-second tick only updates what's shown
+    function W.Refresh(resort)
         if not frame or not frame:IsShown() then return end
+        local keepScroll = frame.scroll and frame.scroll:GetVerticalScroll() or 0
         frame.auto:SetText("Auto: " .. (Auto() and "on" or "off"))
         local B = NS.Bridge()
         if not B then frame.next:SetText(S.Color("muted", "Questie is still loading...")); return end
@@ -670,7 +678,7 @@ local function NewGuide(cfg)
             table.insert(d and doneC or openC, ch)
         end
         -- 1.25.0 zone guide: closest first (what you can do now before "later"/level-locked ones)
-        if kind == "zone" then
+        if kind == "zone" and (resort or not W.order) then
             local rank = { turnin = 0, doing = 0, pickup = 0, level = 1, later = 1 }
             for _, ch in ipairs(openC) do
                 local d, st = G.ChainDist(ch)
@@ -680,7 +688,19 @@ local function NewGuide(cfg)
                 if a.rank ~= b.rank then return a.rank < b.rank end
                 if a.dist and b.dist then if a.dist ~= b.dist then return a.dist < b.dist end
                 elseif a.dist or b.dist then return a.dist ~= nil end
-                return (NS.Q(a.root, "questLevel") or 0) < (NS.Q(b.root, "questLevel") or 0)
+                local la, lb = NS.Q(a.root, "questLevel") or 0, NS.Q(b.root, "questLevel") or 0
+                if la ~= lb then return la < lb end
+                return a.root < b.root
+            end)
+            W.order = {}
+            for i, ch in ipairs(openC) do W.order[ch.root] = i end
+        elseif kind == "zone" then
+            -- 1.30.0: keep the order you're looking at; distances still update in place
+            for _, ch in ipairs(openC) do ch.dist = G.ChainDist(ch) end
+            table.sort(openC, function(a, b)
+                local oa, ob = W.order[a.root] or 1e9, W.order[b.root] or 1e9
+                if oa ~= ob then return oa < ob end
+                return a.root < b.root
             end)
         end
         for _, ch in ipairs(doneC) do openC[#openC + 1] = ch end
@@ -712,6 +732,11 @@ local function NewGuide(cfg)
         if #chains == 0 then add(S.Color("muted", cfg.emptyText), nil, nil, nil, 0) end
         for i = n + 1, #rows do rows[i]:Hide() end
         frame.content:SetHeight(math.max(10, n * ROWH))
+        -- 1.30.0: stay where you scrolled to
+        if frame.scroll and keepScroll > 0 then
+            local max = frame.scroll.GetVerticalScrollRange and frame.scroll:GetVerticalScrollRange() or keepScroll
+            frame.scroll:SetVerticalScroll(math.min(keepScroll, max or keepScroll))
+        end
         -- what's remaining here at a glance
         local total = 0
         for _, v in pairs(c) do total = total + v end
@@ -762,11 +787,14 @@ local function NewGuide(cfg)
             if other ~= W then local f = other.Frame(); if f and f:IsShown() then f:Hide() end end
         end
         if not frame then Build() end
-        if area then NS.db[cfg.pickKey] = area; lastNext = nil end
+        if area then
+            if area ~= NS.db[cfg.pickKey] and frame.scroll then frame.scroll:SetVerticalScroll(0) end
+            NS.db[cfg.pickKey] = area; lastNext = nil
+        end
         if not Pick() and cfg.defaultPick then NS.db[cfg.pickKey] = cfg.defaultPick() end
         active = W
         frame:Show()
-        W.Refresh()
+        W.Refresh(true)
     end
 
     function W.Toggle()
@@ -819,13 +847,13 @@ function G.Check()
 end
 
 local D = NewGuide({ kind = "dungeon", frameName = "TwizQuestDungeonFrame", title = "Dungeon quests",
-    pickKey = "dungeonPick", allKey = "dungeonAll", autoKey = "dungeonAutoWay",
+    pickKey = "dungeonPick", allKey = "dungeonAll", autoKey = "dungeonAutoWay2",
     chooseLabel = "Choose a dungeon", noneLabel = "No dungeon quests for you right now",
     allLabel = "Show every dungeon", levelLabel = "Show only dungeons for my level",
     introText = "Choose a dungeon to see all of its quests: where they start, what leads up to them, and what to do next.",
     emptyText = "No quests for your race and class in this dungeon.", doPrefix = "Dungeon: " })
 local Z = NewGuide({ kind = "zone", frameName = "TwizQuestZoneFrame", title = "Zone quests", x = 140, y = 20,
-    pickKey = "zonePick", allKey = "zoneAll", autoKey = "zoneAutoWay",
+    pickKey = "zonePick", allKey = "zoneAll", autoKey = "zoneAutoWay2",
     chooseLabel = "Choose a zone", noneLabel = "No zone quests for you right now",
     allLabel = "Show every zone", levelLabel = "Show only zones for my level",
     introText = "Choose a zone to see all of its quests: where to get them, what's next, and what's left.",
@@ -856,7 +884,7 @@ local queued
 ev:SetScript("OnEvent", function()
     if not active or queued then return end
     queued = true
-    C_Timer.After(0.5, function() queued = false; if active then active.Refresh() end end)
+    C_Timer.After(0.5, function() queued = false; if active then active.Refresh(true) end end)
 end)
 
 -- /tq dungeon [name], /tq zone [name|here]

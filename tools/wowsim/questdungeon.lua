@@ -85,6 +85,14 @@ local found
 for _, c in ipairs(chains) do if table.concat(c.steps, ">") == "201>202>203" then found = true end end
 local dbg = {}; for _, c in ipairs(chains) do dbg[#dbg+1] = table.concat(c.steps, ">") end; assert(found and #chains == 5, "chains: " .. table.concat(dbg, " | "))
 -- open the window
+-- 1.30.0: auto waypoint starts off - the guide never moves your arrow by itself
+assert(ns.db.dungeonAutoWay2 == nil)
+local before0 = #ways
+SlashCmdList.QUESTROUTE("dungeon deadmines"); SIM.Advance(3)
+local moved = 0; for i = before0 + 1, #ways do if not ways[i]:find("Kobold") then moved = moved + 1 end end
+assert(moved == 0, "auto off by default: " .. table.concat(ways, " | ")); L("default: auto waypoint off")
+TwizQuestDungeonFrame:Hide(); if TwizQuestDungeonFrame:GetScript("OnHide") then TwizQuestDungeonFrame:GetScript("OnHide")(TwizQuestDungeonFrame) end
+ns.db.dungeonAutoWay2 = true
 SlashCmdList.QUESTROUTE("dungeon deadmines")
 local fr = TwizQuestDungeonFrame
 assert(fr and fr:IsShown())
@@ -113,14 +121,14 @@ assert(all:find("Red Silk Bandanas %[17%] %- done") and all:find("Do The Defias 
   and all:find("from the item #9000"), "row states:\n" .. all)
 -- auto waypoint off: no new waypoint on change
 local n = #ways
-ns.db.dungeonAutoWay = false
+ns.db.dungeonAutoWay2 = false
 log[201] = "complete"; SIM.Fire("QUEST_LOG_UPDATE"); SIM.Advance(1)
 local guideWays = 0; for i = n + 1, #ways do if not ways[i]:find("Kobold") then guideWays = guideWays + 1 end end
 assert(guideWays == 0, "auto off: guide moved the waypoint: " .. table.concat(ways, " | ")); L("auto off: waypoint stays")
 local before = #ways
 fr.way:Click(); assert(#ways == before + 1 and ways[#ways]:find("Turn in"), ways[#ways]); L("button: " .. ways[#ways])
 -- while the guide steers the arrow, the main route's automatic waypoint stays off it
-ns.db.dungeonAutoWay = true; SIM.Fire("QUEST_LOG_UPDATE"); SIM.Advance(1)
+ns.db.dungeonAutoWay2 = true; SIM.Fire("QUEST_LOG_UPDATE"); SIM.Advance(1)
 before = #ways
 ns.Replan(); SIM.Advance(10)
 local kob = 0; for i = before + 1, #ways do if ways[i]:find("Kobold") then kob = kob + 1 end end
