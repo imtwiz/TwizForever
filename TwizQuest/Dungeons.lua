@@ -16,6 +16,7 @@ local wayUID
 -- Quest data (Questie) and your progress (the game)
 ------------------------------------------------------------------------
 local function ZoneName(area)
+    if NS.DungeonGuide.NAMES and NS.DungeonGuide.NAMES[area] then return NS.DungeonGuide.NAMES[area] end
     local n = C_Map and C_Map.GetAreaInfo and C_Map.GetAreaInfo(area)
     if (not n or n == "") and names and names[area] then n = names[area] end
     if (not n or n == "") then
@@ -45,6 +46,35 @@ G.FOREVER_DUNGEONS = {
 -- The Dark Crystal, Crystalline Elements, Essence of Seeping Slimes) under 16985, an Un'Goro
 -- sub-area, so the guide never showed them
 G.DUNGEON_ALIAS = { [16985] = 16667 }
+
+-- 1.28.0: Blackrock Mountain as three dungeons. Questie files Lower and Upper Blackrock Spire as one
+-- "Blackrock Spire" (1583); the Upper Spire quests go under their own entry here (7307, the area ID
+-- the game later gave Upper Blackrock Spire), the rest stay as Lower Blackrock Spire. The two
+-- Blackrock Depths quests given at its doorstep (Overmaster Pyron) join Blackrock Depths.
+G.UBRS = 7307
+G.NAMES = {
+    [1583] = "Lower Blackrock Spire",
+    [7307] = "Upper Blackrock Spire",
+    [1584] = "Blackrock Depths",
+}
+G.DUNGEON_HOME = { [7307] = 1583 }   -- Questie's own area for an entry of ours (entrance, "in ...")
+G.QUEST_DUNGEON = {
+    [4734] = 7307, -- Egg Freezing (the Rookery)
+    [4735] = 7307, -- Egg Collection
+    [4907] = 7307, -- Tinkee Steamboil (leads to Egg Freezing)
+    [4974] = 7307, -- For The Horde! (Rend Blackhand)
+    [5089] = 7307, -- General Drakkisath's Command
+    [5102] = 7307, -- General Drakkisath's Demise
+    [5160] = 7307, -- The Matron Protectorate
+    [6502] = 7307, -- Drakefire Amulet
+    [6569] = 7307, -- Oculus Illusions
+    [6602] = 7307, -- Blood of the Black Dragon Champion
+    [7761] = 7307, -- Blackhand's Command
+    [8989] = 7307, -- The Right Piece of Lord Valthalak's Amulet
+    [8995] = 7307, -- Mea Culpa, Lord Valthalak
+    [3906] = 1584, -- Disharmony of Flame (Overmaster Pyron, at the Depths' door)
+    [4262] = 1584, -- Overmaster Pyron
+}
 
 local function DungeonOf(area)
     local B = NS.Bridge()
@@ -111,9 +141,10 @@ function G.BuildIndex()
         names[area] = (type(d) == "table" and d[1]) or nil
     end
     for area, n in pairs(G.FOREVER_DUNGEONS) do names[area] = names[area] or n end
+    for area, n in pairs(G.NAMES) do names[area] = n end
     for id in pairs(B.DB.QuestPointers or {}) do
         local zos = NS.Q(id, "zoneOrSort")
-        local area = DungeonOf(zos)
+        local area = G.QUEST_DUNGEON[id] or DungeonOf(zos)
         if ForMe(id) then
             if area then
                 index[area] = index[area] or {}
@@ -321,7 +352,7 @@ function G.StepLine(id, dungeonArea, kind)
         return icon .. S.Color("green", "Turn in ") .. nm .. S.Color("muted", " at ") .. Place(p), p, st
     end
     if st == "doing" then
-        local inD = kind ~= "zone" and NS.Q(id, "zoneOrSort") == dungeonArea
+        local inD = kind ~= "zone" and NS.Q(id, "zoneOrSort") == (G.DUNGEON_HOME[dungeonArea] or dungeonArea)
         local obj = Objectives(id)
         local spot = not inD and G.ObjectiveSpot(id) or nil
         return icon .. S.Color("blue", "Do ") .. nm .. (obj ~= "" and (S.Color("muted", ": ") .. obj) or "")
@@ -380,7 +411,7 @@ function G.Next(area, chains, kind)
     if n and n.st == "doing" and kind ~= "zone" then
         -- head for the dungeon's entrance
         local B = NS.Bridge()
-        local ok, loc = pcall(B.ZoneDB.GetDungeonLocation, B.ZoneDB, area)
+        local ok, loc = pcall(B.ZoneDB.GetDungeonLocation, B.ZoneDB, G.DUNGEON_HOME[area] or area)
         if ok and type(loc) == "table" then
             for zone, pts in pairs(loc) do
                 local c = type(pts) == "table" and (type(pts[1]) == "table" and pts[1] or pts) or nil
@@ -427,6 +458,8 @@ function G.List(all, kind)
         local lo, hi, open = nil, nil, 0
         for _, id in ipairs(ids) do
             local l = NS.Q(id, "questLevel") or 0
+            local req = NS.Q(id, "requiredLevel") or 0
+            if l < req then l = req end   -- 1.28.0: Rocknot's Ale says level 1 and put BRD at "1-60"
             if l > 0 then lo = math.min(lo or l, l); hi = math.max(hi or l, l) end
             if not Done(id) then open = open + 1 end
         end
