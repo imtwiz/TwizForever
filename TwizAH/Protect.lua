@@ -36,11 +36,12 @@ local CLASS_REAGENTS = {
     [17021] = true, [17026] = true, [22148] = true,                  -- Wild Berries, Wild Thornroot, Wild Quillvine
     [5140] = true, [5530] = true,                                    -- Flash Powder, Blinding Powder
     [2928] = true, [8924] = true, [2930] = true, [8923] = true, [5173] = true, -- poison reagents
+    [3371] = true, [3372] = true, [8925] = true, [18256] = true,     -- 2.30.0: poison vials (filed as trade goods)
 }
 ns.CLASS_REAGENTS = CLASS_REAGENTS
 local CLASS_REAGENT, CLASS_PROJECTILE, CLASS_TRADEGOODS = 5, 6, 7
--- 2.29.0: crafting reagents (cloth, herbs, ore, bars, leather, gems, enchanting dust, meat...)
--- stay too: never sold to a vendor, never posted. /dw reagents off lets them go again.
+-- 2.29.0 / 2.30.0: crafting reagents (cloth, herbs, ore, bars, leather...) sell as usual; turn
+-- on /dw reagents to keep them too. Class reagents and ammo are kept either way (/dw supplies).
 function ns.IsCraftingReagent(itemID)
     if not itemID then return false end
     local classID
@@ -64,7 +65,7 @@ function ns.KeepSupply(itemID)
         if classID == CLASS_PROJECTILE then return "ammo" end
         if classID == CLASS_REAGENT then return "class reagent" end
     end
-    if not (S and S.keepReagents == false) and ns.IsCraftingReagent(itemID) then return "crafting reagent" end
+    if S and S.keepCraftReagents == true and ns.IsCraftingReagent(itemID) then return "crafting reagent" end
     return nil
 end
 

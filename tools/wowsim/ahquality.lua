@@ -7,7 +7,6 @@ SIM.PutInBags(2589, 20); SIM.PutInBags(700, 3); SIM.PutInBags(15112, 1)
 C_Item.GetItemQualityColor = function(q) local c = { [0] = { 0.6, 0.6, 0.6 }, [1] = { 1, 1, 1 }, [2] = { 0.12, 1, 0 } } local x = c[q] or { 1, 0, 1 } return x[1], x[2], x[3] end
 local ns = SIM.LoadAddon(REPO .. "/TwizAH", "TwizAH")
 SIM.Fire("ADDON_LOADED", "TwizAH"); SIM.Fire("PLAYER_LOGIN"); SIM.Advance(1)
-ns.S.keepReagents = false -- 2.29.0: these test posting with cloth and bars as sample items
 ns.S.autoFullScan = false
 -- a border by itself
 local f = CreateFrame("Frame"); local ic = f:CreateTexture()

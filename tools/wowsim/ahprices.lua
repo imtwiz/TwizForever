@@ -37,7 +37,6 @@ SIM.PutInBags(702, 20); SIM.PutInBags(700, 3)
 
 local ns = SIM.LoadAddon(REPO .. "/TwizAH", "TwizAH")
 SIM.Fire("ADDON_LOADED", "TwizAH"); SIM.Fire("PLAYER_LOGIN"); SIM.Advance(1)
-ns.S.keepReagents = false -- 2.29.0: these test posting with cloth and bars as sample items
 ns.S.autoFullScan = false
 -- thorium: three earlier days around 5g
 local today = tonumber(date("%Y%m%d", time()))

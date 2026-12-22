@@ -2,7 +2,6 @@
 local L = function(s) SIM.log[#SIM.log + 1] = s end
 local ns = SIM.LoadAddon(REPO .. "/TwizAH", "TwizAH")
 SIM.Fire("ADDON_LOADED", "TwizAH"); SIM.Fire("PLAYER_LOGIN"); SIM.Advance(1)
-ns.S.keepReagents = false -- 2.29.0: these test posting with cloth and bars as sample items
 ns.S.autoFullScan = false; ns.S.autoScanBags = false
 SIM.items[2589] = { name = "Linen Cloth", vendor = 13, classID = 7 }
 SIM.PutInBags(2589, 20)

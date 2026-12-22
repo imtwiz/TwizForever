@@ -31,7 +31,7 @@ ns.DEFAULTS = {
     autoScanBags     = true,           -- scan your bags automatically when the AH opens
     autoVendor       = true,           -- sell to merchants anything a vendor pays more for than the AH
     keepSupplies     = true,           -- 2.5.0: never vendor or post ammo and class reagents
-    keepReagents     = true,           -- 2.29.0: never vendor or post crafting reagents either
+    keepCraftReagents = false,         -- 2.30.0: crafting reagents sell as usual unless you turn this on (/dw reagents on)
     readyCheck       = true,           -- 2.6.0: leaving town, warn about worn gear and low ammo / reagents / food / water
     readyDur         = 60,             -- warn when a piece of gear is at or under this % durability (2.6.1: was 30)
     readyAmmo        = 400,            -- hunters: warn under this much ammo
@@ -736,9 +736,9 @@ SlashCmdList.DEPOSITWISE = function(msg)
             if not ns.ReadyCheck(true) then ns.Print("ready to go: gear, ammo, reagents, food, water and bag space all fine") end
         end
     elseif cmd == "reagents" then
-        S.keepReagents = rest:lower() ~= "off"
-        ns.Print("keep crafting reagents " .. (S.keepReagents and "on: cloth, herbs, ore, leather and other crafting materials are never vendored or posted"
-            or "off: crafting materials can be vendored and posted again"))
+        S.keepCraftReagents = rest:lower() == "on"
+        ns.Print("keep crafting reagents " .. (S.keepCraftReagents and "on: cloth, herbs, ore, leather and other crafting materials are never vendored or posted"
+            or "off: crafting materials sell as usual (class reagents and ammo are still never sold - /dw supplies)"))
     elseif cmd == "supplies" then
         S.keepSupplies = rest:lower() ~= "off"
         ns.Print("keep ammo and class reagents " .. (S.keepSupplies and "on: never vendored or posted" or "off"))
