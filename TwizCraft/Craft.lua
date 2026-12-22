@@ -321,8 +321,9 @@ local ev = CreateFrame("Frame")
 ev:RegisterEvent("TRADE_SKILL_SHOW")
 ev:RegisterEvent("TRADE_SKILL_LIST_UPDATE")
 ev:RegisterEvent("TRADE_SKILL_CLOSE")
-ev:RegisterEvent("UNIT_SPELLCAST_STOP")
-ev:RegisterEvent("UNIT_SPELLCAST_START")
+for _, e in ipairs({ "UNIT_SPELLCAST_STOP", "UNIT_SPELLCAST_START" }) do
+    if not (e:find("^UNIT_SPELLCAST") and ev.RegisterUnitEvent and pcall(ev.RegisterUnitEvent, ev, e, "player")) then pcall(ev.RegisterEvent, ev, e) end   -- your casts only
+end
 ev:RegisterEvent("PLAYER_REGEN_ENABLED")
 ev:SetScript("OnEvent", function(_, event, unit)
     if event == "UNIT_SPELLCAST_START" then

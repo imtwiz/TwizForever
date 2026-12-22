@@ -262,7 +262,11 @@ end
 local ev = CreateFrame("Frame")
 for _, e in ipairs({ "ADDON_LOADED", "PLAYER_ENTERING_WORLD", "PLAYER_TARGET_CHANGED", "UNIT_AURA",
     "BAG_UPDATE_DELAYED", "SPELLS_CHANGED", "PLAYER_REGEN_ENABLED", "MERCHANT_SHOW" }) do
-    pcall(ev.RegisterEvent, ev, e)
+    local UNIT_ONLY = { UNIT_AURA = { "player" } }   -- only these units' events reach the handler
+    local only = UNIT_ONLY[e]
+    if not (only and ev.RegisterUnitEvent and pcall(ev.RegisterUnitEvent, ev, e, unpack(only))) then
+        pcall(ev.RegisterEvent, ev, e)
+    end
 end
 local queued
 ev:SetScript("OnEvent", function(_, event, a1)

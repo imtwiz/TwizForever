@@ -25,7 +25,9 @@ local function Dot(i)
     return f
 end
 
+local lastKey   -- what the dots were last pinned for
 local function Clear(from)
+    if (from or 1) == 1 then lastKey = nil end
     if not Pins then return end
     for i = from or 1, #dots do
         if dots[i].placed then Pins:RemoveMinimapIcon(owner, dots[i]); dots[i].placed = false end
@@ -45,6 +47,10 @@ local function Draw()
     if not (On() and s and s.x) then Clear(); return end
     local px, py, inst = NS.PlayerPos()
     if not px or (wantInst and inst ~= wantInst) then Clear(); return end
+    -- 1.30.1: standing still with the same target, the dots are already right: don't re-pin them
+    local key = ("%d:%d:%s:%s:%s"):format(math.floor(px), math.floor(py), tostring(s.x), tostring(s.y), tostring(inst))
+    if key == lastKey then return end
+    lastKey = key
     local d = NS.Dist(px, py, s.x, s.y)
     if d < SPACING * 1.5 then Clear(); return end
     local n = math.min(MAX_DOTS, math.floor(d / SPACING))

@@ -1812,7 +1812,7 @@ function NS.OnPress()
 end
 local fb = CreateFrame("Frame")
 for _, e in ipairs({ "UI_ERROR_MESSAGE", "UNIT_SPELLCAST_SENT", "UNIT_SPELLCAST_START", "UNIT_SPELLCAST_SUCCEEDED", "UNIT_SPELLCAST_FAILED" }) do
-    pcall(fb.RegisterEvent, fb, e)
+    if not (e:find("^UNIT_SPELLCAST") and fb.RegisterUnitEvent and pcall(fb.RegisterUnitEvent, fb, e, "player")) then pcall(fb.RegisterEvent, fb, e) end   -- your casts only
 end
 -- errors are held until the press settles: a heal that went out wins over the "another action
 -- in progress" a second macro line can raise
@@ -1873,7 +1873,7 @@ function NS.ShowCast(id, target)
     end)
 end
 local castEv = CreateFrame("Frame")
-castEv:RegisterEvent("UNIT_SPELLCAST_SENT")
+if not (castEv.RegisterUnitEvent and pcall(castEv.RegisterUnitEvent, castEv, "UNIT_SPELLCAST_SENT", "player")) then castEv:RegisterEvent("UNIT_SPELLCAST_SENT") end
 castEv:SetScript("OnEvent", function(_, _, unit, target, _, spellID)
     if unit == "player" then pcall(NS.ShowCast, spellID, target) end
 end)
@@ -2004,6 +2004,9 @@ tick:SetScript("OnUpdate", function(_, e)
         NS.lastReread, NS.rereads = GetTime(), (NS.rereads or 0) + 1
         pcall(NS.ReadRanks)
     end
+    -- 1.28.2: with the window hidden, a fight changes nothing Update could show or set (the key's
+    -- target can't change in combat): skip the 5-a-second rescan until the fight ends
+    if InCombatLockdown() and not (frame and frame:IsShown()) then return end
     if db and #ranks > 0 then NS.Update() end
 end)
 

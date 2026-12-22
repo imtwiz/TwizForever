@@ -746,6 +746,14 @@ for _, e in ipairs({ "ADDON_LOADED", "PLAYER_ENTERING_WORLD", "GROUP_ROSTER_UPDA
     pcall(ev.RegisterEvent, ev, e)
 end
 local pending
+local function BuffableUnit(u)
+    if type(u) ~= "string" or (issecretvalue and issecretvalue(u)) then return false end
+    if u == "player" or u == "target" or u == "mouseover" or u == "focus" or u:find("^party%d") or u:find("^raid%d") then return true end
+    if not u:find("^nameplate") then return false end
+    if not db.strangers then return false end
+    local ok, yes = pcall(function() return UnitIsPlayer(u) and UnitIsFriend("player", u) end)
+    return ok and yes == true
+end
 ev:SetScript("OnEvent", function(_, event, a1)
     if event == "SPELLS_CHANGED" and NS.ClearRanks then NS.ClearRanks() end -- learned a new rank
     if event == "ADDON_LOADED" then
@@ -776,9 +784,19 @@ ev:SetScript("OnEvent", function(_, event, a1)
         Print("Cat Form without Track Humanoids: press your TwizBuff key or spin the mouse wheel once to track. (The game doesn't let addons cast by themselves.)")
     end
     if event == "PLAYER_REGEN_DISABLED" then SetWheel(false) end
+    -- 1.7.5: in combat the key can't change (Update waits for the fight to end, and the end of
+    -- combat refreshes it): don't queue work for every aura that flickers mid-fight
+    if InCombatLockdown() and event ~= "PLAYER_REGEN_ENABLED" then return end
+    local delay = 0.25
+    if event == "UNIT_AURA" then
+        -- only people you could buff: you, your group, your target / mouseover, friendly players'
+        -- nameplates - not every mob and enemy around you
+        if not BuffableUnit(a1) then return end
+        delay = 1   -- auras change constantly in towns and raids: once a second is plenty
+    end
     if pending then return end
     pending = true
-    C_Timer.After(0.25, function() pending = false; NS.Update() end)
+    C_Timer.After(delay, function() pending = false; NS.Update() end)
 end)
 -- range changes as people move
 C_Timer.NewTicker(1, function() if db and frame and (frame:IsShown() or db.shown) then NS.Update() end end)

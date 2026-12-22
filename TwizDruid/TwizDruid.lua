@@ -269,7 +269,9 @@ btn:HookScript("OnClick", function(self, button)
     Log((NAMES[button] or tostring(button)) .. " press: " .. (t == "" and "(nothing fits)" or last))
 end)
 local logEv = CreateFrame("Frame")
-for _, e in ipairs({ "UNIT_SPELLCAST_SUCCEEDED", "UNIT_SPELLCAST_FAILED", "UI_ERROR_MESSAGE" }) do pcall(logEv.RegisterEvent, logEv, e) end
+for _, e in ipairs({ "UNIT_SPELLCAST_SUCCEEDED", "UNIT_SPELLCAST_FAILED", "UI_ERROR_MESSAGE" }) do
+    if not (e:find("^UNIT_SPELLCAST") and logEv.RegisterUnitEvent and pcall(logEv.RegisterUnitEvent, logEv, e, "player")) then pcall(logEv.RegisterEvent, logEv, e) end
+end
 logEv:SetScript("OnEvent", function(_, event, a1, a2, a3)
     if not db or select(2, UnitClass("player")) ~= "DRUID" then return end
     if event == "UI_ERROR_MESSAGE" then Log("  game: " .. tostring(a2)); return end

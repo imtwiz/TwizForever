@@ -351,7 +351,11 @@ local watch = CreateFrame("Frame")
 for _, e in ipairs({ "UNIT_SPELLCAST_SENT", "UNIT_SPELLCAST_SUCCEEDED", "UNIT_SPELLCAST_FAILED",
     "UNIT_SPELLCAST_FAILED_QUIET", "UNIT_SPELLCAST_INTERRUPTED", "UI_ERROR_MESSAGE", "PLAYER_REGEN_DISABLED",
     "PLAYER_REGEN_ENABLED", "START_AUTOREPEAT_SPELL", "STOP_AUTOREPEAT_SPELL", "PLAYER_TARGET_CHANGED" }) do
-    pcall(watch.RegisterEvent, watch, e)
+    local UNIT_ONLY = { UNIT_SPELLCAST_SENT = { "player" }, UNIT_SPELLCAST_SUCCEEDED = { "player" }, UNIT_SPELLCAST_FAILED = { "player" }, UNIT_SPELLCAST_FAILED_QUIET = { "player" }, UNIT_SPELLCAST_INTERRUPTED = { "player" } }   -- only these units' events reach the handler
+    local only = UNIT_ONLY[e]
+    if not (only and watch.RegisterUnitEvent and pcall(watch.RegisterUnitEvent, watch, e, unpack(only))) then
+        pcall(watch.RegisterEvent, watch, e)
+    end
 end
 watch:SetScript("OnEvent", function(_, event, a1, a2, a3, a4)
     if not (db and db.debug) then return end
@@ -615,7 +619,11 @@ local ev = CreateFrame("Frame")
 for _, e in ipairs({ "ADDON_LOADED", "PLAYER_ENTERING_WORLD", "PLAYER_TARGET_CHANGED", "UNIT_PET", "UNIT_AURA",
     "UNIT_HEALTH", "PET_UI_UPDATE", "UNIT_HAPPINESS", "BAG_UPDATE_DELAYED", "SPELLS_CHANGED", "PLAYER_REGEN_ENABLED",
     "MERCHANT_SHOW", "PLAYER_MOUNT_DISPLAY_CHANGED", "CVAR_UPDATE" }) do
-    pcall(ev.RegisterEvent, ev, e)
+    local UNIT_ONLY = { UNIT_AURA = { "player", "pet" }, UNIT_HEALTH = { "player", "pet" }, UNIT_PET = { "player" }, UNIT_HAPPINESS = { "pet" } }   -- only these units' events reach the handler
+    local only = UNIT_ONLY[e]
+    if not (only and ev.RegisterUnitEvent and pcall(ev.RegisterUnitEvent, ev, e, unpack(only))) then
+        pcall(ev.RegisterEvent, ev, e)
+    end
 end
 local queued
 ev:SetScript("OnEvent", function(_, event, a1)

@@ -94,7 +94,7 @@ assert(key(1):find("%[nocombat,noharm,@pet%] Mend Pet || /stopmacro %[nocombat,n
 pet.hp = 1000; pet.happy = 1; bag[0][2] = 117; SIM.Fire("UNIT_HAPPINESS", "pet"); SIM.Advance(0.5)
 L("pet unhappy, jerky in bags: " .. key(1))
 assert(key(1):find("Feed Pet") and key(1):find("Tough Jerky"))
-pet.happy = 3; pet.dead = true; SIM.Fire("UNIT_PET"); SIM.Advance(0.5)
+pet.happy = 3; pet.dead = true; SIM.Fire("UNIT_PET", "player"); SIM.Advance(0.5)
 L("pet dead: " .. key(1)); assert(key(1):find("%[nocombat%] Revive Pet || /stopmacro %[nocombat%]"), "DBG " .. key(1))
 pet.dead = false
 L("melee key: " .. key(2))

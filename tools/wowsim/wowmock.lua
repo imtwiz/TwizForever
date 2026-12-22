@@ -94,6 +94,8 @@ function Stub.SetAllPoints(self, rel)
     self.__points = { TOPLEFT = { rel = rel, relPoint = "TOPLEFT", x = 0, y = 0 }, BOTTOMRIGHT = { rel = rel, relPoint = "BOTTOMRIGHT", x = 0, y = 0 } }
 end
 function Stub.RegisterEvent(self, e) self.__events[e] = true SIM.frames[self] = true end
+-- the game's per-unit registration: the event only reaches this frame for those units
+function Stub.RegisterUnitEvent(self, e, u1, u2) self.__events[e] = { [u1 or ""] = true, [u2 or ""] = true } SIM.frames[self] = true end
 function Stub.UnregisterEvent(self, e) self.__events[e] = nil end
 function Stub.UnregisterAllEvents(self) self.__events = {} end
 function Stub.IsEventRegistered(self, e) return self.__events[e] or false end
@@ -189,7 +191,13 @@ InboxFrame = CreateFrame("Frame", "InboxFrame")
 -- ------------------------------------------------------------------ events & timers
 function SIM.Fire(event, ...)
     local list = {}
-    for f in pairs(SIM.frames) do if f.__events[event] and f.__scripts.OnEvent then list[#list + 1] = f end end
+    local unit = ...
+    SIM.fired = (SIM.fired or 0)
+    for f in pairs(SIM.frames) do
+        local reg = f.__events[event]
+        if reg and f.__scripts.OnEvent and (reg == true or reg[unit]) then list[#list + 1] = f end
+    end
+    SIM.handled = (SIM.handled or 0) + #list
     for _, f in ipairs(list) do
         local ok, err = xpcall(function(...) f.__scripts.OnEvent(f, event, ...) end, debug.traceback, ...)
         if not ok then SIM.errors[#SIM.errors + 1] = event .. ": " .. err end

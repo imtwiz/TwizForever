@@ -241,7 +241,7 @@ local f = CreateFrame("Frame")
 for _, e in ipairs({ "TRADE_SKILL_SHOW", "TRADE_SKILL_LIST_UPDATE", "TRADE_SKILL_DATA_SOURCE_CHANGED",
     "NEW_RECIPE_LEARNED", "UNIT_SPELLCAST_SUCCEEDED", "SKILL_LINES_CHANGED", "CHAT_MSG_SKILL",
     "BAG_UPDATE_DELAYED" }) do
-    pcall(f.RegisterEvent, f, e)
+    if not (e:find("^UNIT_SPELLCAST") and f.RegisterUnitEvent and pcall(f.RegisterUnitEvent, f, e, "player")) then pcall(f.RegisterEvent, f, e) end   -- your casts only
 end
 local queued
 f:SetScript("OnEvent", function(_, event, a1, a2, a3)

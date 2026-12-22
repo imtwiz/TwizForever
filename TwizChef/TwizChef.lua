@@ -777,7 +777,9 @@ local function Reg(e) pcall(f.RegisterEvent, f, e) end
 for _, e in ipairs({ "ADDON_LOADED", "TRADE_SKILL_SHOW", "TRADE_SKILL_LIST_UPDATE",
     "TRADE_SKILL_DATA_SOURCE_CHANGED", "NEW_RECIPE_LEARNED", "MERCHANT_SHOW",
     "MERCHANT_CLOSED", "BAG_UPDATE_DELAYED", "UI_ERROR_MESSAGE", "PLAYER_LOGIN",
-    "PLAYER_REGEN_ENABLED", "PLAYER_LEVEL_UP", "UNIT_AURA", "PLAYER_UPDATE_RESTING" }) do Reg(e) end
+    "PLAYER_REGEN_ENABLED", "PLAYER_LEVEL_UP", "PLAYER_UPDATE_RESTING" }) do Reg(e) end
+-- only your own buffs matter (Well Fed): skip everyone else's aura changes
+if not (f.RegisterUnitEvent and pcall(f.RegisterUnitEvent, f, "UNIT_AURA", "player")) then Reg("UNIT_AURA") end
 
 f:SetScript("OnEvent", function(_, event, arg1, arg2)
     if event == "ADDON_LOADED" then

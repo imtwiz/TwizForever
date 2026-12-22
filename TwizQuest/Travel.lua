@@ -175,7 +175,7 @@ end
 local ev = CreateFrame("Frame")
 for _, e in ipairs({ "HEARTHSTONE_BOUND", "UNIT_SPELLCAST_SUCCEEDED", "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA",
     "TAXIMAP_OPENED", "GOSSIP_SHOW" }) do
-    pcall(ev.RegisterEvent, ev, e)
+    if not (e:find("^UNIT_SPELLCAST") and ev.RegisterUnitEvent and pcall(ev.RegisterUnitEvent, ev, e, "player")) then pcall(ev.RegisterEvent, ev, e) end   -- your casts only
 end
 ev:SetScript("OnEvent", function(_, event, a1, _, a3)
     if not DB() then return end

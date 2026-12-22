@@ -82,7 +82,9 @@ if C_AuctionHouse and hooksecurefunc then
 end
 local buyEv = CreateFrame("Frame")
 for _, e in ipairs({ "COMMODITY_PRICE_UPDATED", "COMMODITY_PURCHASE_SUCCEEDED", "COMMODITY_PURCHASE_FAILED",
-    "AUCTION_HOUSE_PURCHASE_COMPLETED", "UNIT_SPELLCAST_SUCCEEDED" }) do pcall(buyEv.RegisterEvent, buyEv, e) end
+    "AUCTION_HOUSE_PURCHASE_COMPLETED", "UNIT_SPELLCAST_SUCCEEDED" }) do
+    if not (e:find("^UNIT_SPELLCAST") and buyEv.RegisterUnitEvent and pcall(buyEv.RegisterUnitEvent, buyEv, e, "player")) then pcall(buyEv.RegisterEvent, buyEv, e) end   -- your casts only
+end
 buyEv:SetScript("OnEvent", function(_, event, a1, a2, a3)
     if not ns.db then return end
     if event == "COMMODITY_PRICE_UPDATED" then
