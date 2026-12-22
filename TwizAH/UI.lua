@@ -231,18 +231,43 @@ local KIND_HELP = {
 -- Items the client hasn't cached yet have no name at first. Look them up live every
 -- time we draw, ask the game to load them, and refresh when the data arrives.
 local requested = {}
+-- 2.28.0: once we know an item's name, link or icon we keep it for the session. The game can
+-- answer "not loaded" again for an item it showed a moment ago, which made icons flip between
+-- the question mark and the real icon on every refresh. Ask the game to load an item only once.
+local known = {}
+local asked = {}
+local function Ask(itemID)
+    if asked[itemID] then return end
+    asked[itemID] = true
+    requested[itemID] = true
+    if C_Item.RequestLoadItemDataByID then C_Item.RequestLoadItemDataByID(itemID) end
+end
+local function IconOf(itemID)
+    local k = known[itemID]
+    if k and k.icon then return k.icon end
+    local icon = C_Item.GetItemIconByID and C_Item.GetItemIconByID(itemID)
+    if not icon and C_Item.GetItemInfoInstant then icon = select(5, C_Item.GetItemInfoInstant(itemID)) end
+    if icon and icon ~= 134400 then
+        known[itemID] = known[itemID] or {}
+        known[itemID].icon = icon
+    end
+    return icon
+end
 local function LookUp(itemID)
     if not itemID then return end
+    local k = known[itemID]
+    if k and k.link then return k.name, k.link, k.icon or IconOf(itemID) end
     local name, link, _, _, _, _, _, _, _, icon = C_Item.GetItemInfo(itemID)
     if name then
         ns.db.names = ns.db.names or {}
         ns.db.names[itemID] = name
-        return name, link, icon
+        known[itemID] = known[itemID] or {}
+        local kk = known[itemID]
+        kk.name, kk.link = name, link
+        if icon and icon ~= 134400 then kk.icon = icon end
+        return name, link, kk.icon or IconOf(itemID)
     end
-    if not requested[itemID] then
-        requested[itemID] = true
-        C_Item.RequestLoadItemDataByID(itemID)
-    end
+    Ask(itemID)
     -- Fallback 1: the auction house's own item info (what the Buy tab uses)
     if C_AuctionHouse and C_AuctionHouse.GetItemKeyInfo then
         local ok, info = pcall(C_AuctionHouse.GetItemKeyInfo, C_AuctionHouse.MakeItemKey(itemID))
@@ -251,13 +276,22 @@ local function LookUp(itemID)
             ns.db.names[itemID] = info.itemName
             local color = info.quality and ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[info.quality]
             local label = color and (color.hex .. info.itemName .. "|r") or info.itemName
-            return label, nil, info.iconFileID
+            return label, nil, info.iconFileID or IconOf(itemID)
         end
     end
     -- Fallback 2: a name we saw before
     local saved = ns.db.names and ns.db.names[itemID]
-    if saved then return saved, nil, nil end
+    if saved then return saved, nil, IconOf(itemID) end
+    return nil, nil, IconOf(itemID)
 end
+
+-- 2.28.0: an item's name for any text: its link, else its name, else "Loading..." - never "item 1234"
+function ns.ItemName(itemID, fallback)
+    if not itemID then return fallback or "?" end
+    local n, l = LookUp(itemID)
+    return l or n or fallback or "|cff808080Loading...|r"
+end
+function ns.ItemIcon(itemID) return itemID and select(3, LookUp(itemID)) or nil end
 
 local function ItemLabel(link, name, itemID)
     if link then return link end
@@ -367,7 +401,7 @@ local function RowTooltip(row)
     end
     if tab == "CRAFT" then
         local c = d
-        local name = C_Item.GetItemInfo(c.r.out) or c.r.name
+        local name = ns.ItemName(c.r.out, c.r.name)
         GameTooltip:AddLine(("%s  |cff999999(%s)|r"):format(name, c.r.prof or ""), 1, 0.82, 0)
         GameTooltip:AddLine(ns.CraftAdvice(c), 1, 1, 1, true)
         GameTooltip:AddLine(" ")
@@ -375,7 +409,7 @@ local function RowTooltip(row)
             or ("Your materials for %d craft%s:"):format(c.n, c.n == 1 and "" or "s"), 1, 0.82, 0)
         for _, p in ipairs(c.parts or {}) do
             local how = ({ AH = "AH", vendor = "vendor", buy = "buy from vendor", have = "have" })[p.how] or p.how or ""
-            GameTooltip:AddDoubleLine(("  %d x %s"):format(p.n, C_Item.GetItemInfo(p.id) or ("item " .. p.id)),
+            GameTooltip:AddDoubleLine(("  %d x %s"):format(p.n, ns.ItemName(p.id)),
                 ("%s  %s"):format(how, ns.Money(p.value or 0)), 1, 1, 1, 0.8, 0.8, 0.8)
         end
         if c.product then
@@ -391,7 +425,7 @@ local function RowTooltip(row)
         else
             GameTooltip:AddDoubleLine("Cost to make (what you're missing)", ns.Money(math.floor(toMake)) .. (unpriced and " +?" or ""), 1, 0.82, 0, 1, 1, 1)
             for _, m in ipairs(miss) do
-                GameTooltip:AddDoubleLine(("  %d x %s"):format(m.n, C_Item.GetItemInfo(m.id) or ("item " .. m.id)),
+                GameTooltip:AddDoubleLine(("  %d x %s"):format(m.n, ns.ItemName(m.id)),
                     m.unit and (("%s  %s"):format(m.src == "VENDOR" and "vendor" or "AH", ns.Money(math.floor(m.unit * m.n)))) or "|cffff7070no price yet|r",
                     1, 1, 1, 0.8, 0.8, 0.8)
             end
@@ -1040,13 +1074,8 @@ local function FillDealRow(row, d)
 end
 
 local function FillSmeltRow(row, c)
-    local name, link, _, _, _, _, _, _, _, icon = C_Item.GetItemInfo(c.ore)
-    if not name and C_Item.RequestLoadItemDataByID then
-        requested[c.ore] = true; C_Item.RequestLoadItemDataByID(c.ore)
-    end
-    if not C_Item.GetItemInfo(c.bar) and C_Item.RequestLoadItemDataByID then
-        requested[c.bar] = true; C_Item.RequestLoadItemDataByID(c.bar)
-    end
+    local name, link, icon = LookUp(c.ore)
+    LookUp(c.bar)
     row.icon:SetTexture(icon or 134400)
     local x = row.cells
     x[1]:SetText(ItemLabel(link, name, c.ore))
@@ -1066,10 +1095,7 @@ local function FillSmeltRow(row, c)
 end
 
 local function FillCraftRow(row, c)
-    local name, link, _, _, _, _, _, _, _, icon = C_Item.GetItemInfo(c.r.out)
-    if not name and C_Item.RequestLoadItemDataByID then
-        requested[c.r.out] = true; C_Item.RequestLoadItemDataByID(c.r.out)
-    end
+    local name, link, icon = LookUp(c.r.out)
     row.icon:SetTexture(icon or 134400)
     local x = row.cells
     local picked = ns.IsCraftPicked(c)

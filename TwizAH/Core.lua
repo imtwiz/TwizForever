@@ -690,7 +690,7 @@ SlashCmdList.DEPOSITWISE = function(msg)
         local id = ItemIDFromText(rest)
         if not id then ns.Print("Usage: /dw " .. cmd .. " [shift-click an item] or item ID"); return end
         S.excluded[id] = (cmd == "exclude")
-        ns.Print(("%s will be %s."):format(select(2, C_Item.GetItemInfo(id)) or ("item " .. id),
+        ns.Print(("%s will be %s."):format((ns.ItemName and ns.ItemName(id)) or select(2, C_Item.GetItemInfo(id)) or "an item",
             cmd == "exclude" and "ignored (never bought, bid on, posted or vendored)" or "included again"))
         ns.BuildDeals(); ns.UI.Refresh()
     elseif cmd == "filter" then
@@ -755,7 +755,7 @@ SlashCmdList.DEPOSITWISE = function(msg)
         if #list == 0 then ns.Print("No ore in your bags and no ore prices known yet."); return end
         ns.Print(ns.smeltFromBags and "Smelt or sell - your ore:" or "Smelt or sell - per 20 ore (none in your bags):")
         for _, c in ipairs(list) do
-            local name = C_Item.GetItemInfo(c.ore) or ("item " .. c.ore)
+            local name = (ns.ItemName and ns.ItemName(c.ore)) or C_Item.GetItemInfo(c.ore) or "ore"
             print(("  %s x%d: %s %s"):format(name, c.qty, ns.SMELT_TEXT[c.verdict] or "", ns.SmeltAdvice(c)))
         end
         ns.UI.Show(); ns.UI.SetTab("SMELT")

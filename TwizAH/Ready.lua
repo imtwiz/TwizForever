@@ -100,7 +100,7 @@ local function Problems()
     for id, link in pairs(seen or {}) do
         local have = c.reagents[id] and c.reagents[id].n or 0
         if have < (S.readyReagent or 5) then
-            out[#out + 1] = ("%s low: %d"):format(type(link) == "string" and link or ("item " .. id), have)
+            out[#out + 1] = ("%s low: %d"):format(type(link) == "string" and link or (ns.ItemName and ns.ItemName(id)) or "an item", have)
         end
     end
     if c.free < (S.readyBags or 4) then out[#out + 1] = ("bags almost full: %d free"):format(c.free) end

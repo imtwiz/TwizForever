@@ -105,6 +105,15 @@ end
 
 -- What a recipe's tooltip says: known already? which profession and skill it needs?
 local infoCache = {}
+-- 2.28.0: ask the game to load an item once. Asking again on every refresh made each answer
+-- trigger another refresh, another ask - the endless question-mark / icon flicker on Craft.
+local loadAsked = {}
+local function AskLoad(id)
+    if not id or loadAsked[id] then return end
+    loadAsked[id] = "waiting"
+    if C_Item.RequestLoadItemDataByID then C_Item.RequestLoadItemDataByID(id) end
+end
+
 local function RecipeInfo(itemID)
     local c = infoCache[itemID]
     if c then return c end
@@ -113,7 +122,7 @@ local function RecipeInfo(itemID)
     end
     local ok, data = pcall(C_TooltipInfo.GetItemByID, itemID)
     if not ok or not data or not data.lines or #data.lines == 0 then
-        if C_Item.RequestLoadItemDataByID then C_Item.RequestLoadItemDataByID(itemID) end
+        AskLoad(itemID)
         return nil
     end
     c = { ok = true }
@@ -266,7 +275,7 @@ ns.recipeBuy = nil -- { itemID, stage = "quote" | "ready" | "buying", price, auc
 local function Name(id)
     local n = C_Item.GetItemInfo(id)
     if n then return n end
-    if C_Item.RequestLoadItemDataByID then C_Item.RequestLoadItemDataByID(id) end
+    AskLoad(id)
     local ok, info = pcall(C_AuctionHouse.GetItemKeyInfo, C_AuctionHouse.MakeItemKey(id))
     if ok and type(info) == "table" and info.itemName and info.itemName ~= "" then return info.itemName end
     if C_TooltipInfo and C_TooltipInfo.GetItemByID then
@@ -864,7 +873,12 @@ for _, e in ipairs({ "BAG_UPDATE_DELAYED", "PLAYER_REGEN_ENABLED", "MAIL_SHOW", 
     pcall(lev.RegisterEvent, lev, e)
 end
 local pendingLearn
-lev:SetScript("OnEvent", function(_, event)
+lev:SetScript("OnEvent", function(_, event, arg1)
+    -- 2.28.0: only an item we asked for is a reason to redraw
+    if event == "GET_ITEM_INFO_RECEIVED" then
+        if loadAsked[arg1] ~= "waiting" then return end
+        loadAsked[arg1] = "loaded"
+    end
     if event == "NEW_RECIPE_LEARNED" or event == "SKILL_LINES_CHANGED" then wipe(infoCache) end
     if event == "MAIL_SHOW" or event == "MAIL_INBOX_UPDATE" then pcall(ScanMail); ns.InvalidateRecipes() end
     if pendingLearn then return end
