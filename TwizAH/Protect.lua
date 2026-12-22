@@ -38,15 +38,33 @@ local CLASS_REAGENTS = {
     [2928] = true, [8924] = true, [2930] = true, [8923] = true, [5173] = true, -- poison reagents
 }
 ns.CLASS_REAGENTS = CLASS_REAGENTS
-local CLASS_REAGENT, CLASS_PROJECTILE = 5, 6
-function ns.KeepSupply(itemID)
-    if not itemID or (ns.S and ns.S.keepSupplies == false) then return nil end
-    if CLASS_REAGENTS[itemID] then return "class reagent" end
+local CLASS_REAGENT, CLASS_PROJECTILE, CLASS_TRADEGOODS = 5, 6, 7
+-- 2.29.0: crafting reagents (cloth, herbs, ore, bars, leather, gems, enchanting dust, meat...)
+-- stay too: never sold to a vendor, never posted. /dw reagents off lets them go again.
+function ns.IsCraftingReagent(itemID)
+    if not itemID then return false end
     local classID
     if C_Item and C_Item.GetItemInfoInstant then classID = select(6, C_Item.GetItemInfoInstant(itemID))
     elseif GetItemInfoInstant then classID = select(6, GetItemInfoInstant(itemID)) end
-    if classID == CLASS_PROJECTILE then return "ammo" end
-    if classID == CLASS_REAGENT then return "class reagent" end
+    if classID == CLASS_TRADEGOODS then return true end
+    local info = C_Item and C_Item.GetItemInfo
+    if info and select(17, info(itemID)) then return true end   -- isCraftingReagent
+    if ns.RecipeUsesReagent and ns.RecipeUsesReagent(itemID) then return true end
+    return false
+end
+
+function ns.KeepSupply(itemID)
+    if not itemID then return nil end
+    local S = ns.S
+    if not (S and S.keepSupplies == false) then
+        if CLASS_REAGENTS[itemID] then return "class reagent" end
+        local classID
+        if C_Item and C_Item.GetItemInfoInstant then classID = select(6, C_Item.GetItemInfoInstant(itemID))
+        elseif GetItemInfoInstant then classID = select(6, GetItemInfoInstant(itemID)) end
+        if classID == CLASS_PROJECTILE then return "ammo" end
+        if classID == CLASS_REAGENT then return "class reagent" end
+    end
+    if not (S and S.keepReagents == false) and ns.IsCraftingReagent(itemID) then return "crafting reagent" end
     return nil
 end
 

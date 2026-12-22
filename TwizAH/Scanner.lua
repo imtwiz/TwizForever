@@ -417,6 +417,9 @@ StaticPopupDialogs["DEPOSITWISE_CONFIRM_POST"] = {
 
 function ns.Post(it)
     if not ns.ahOpen then ns.Print("Open the Auction House first."); return end
+    -- 2.29.0: the last word - a kept supply or crafting reagent is never posted, whatever asked
+    local keep = it and it.itemID and ns.KeepSupply and ns.KeepSupply(it.itemID)
+    if keep then ns.Print(("Not posting %s - it's a %s (/dw reagents off to allow)."):format(it.link or ns.ItemName(it.itemID), keep)); return end
     local r = it and it.result
     if not (r and r.postUnit and r.duration) then ns.Print("No price yet for that item."); return end
     local loc = FirstValidLoc(it)
