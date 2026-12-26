@@ -324,8 +324,12 @@ SlashCmdList["TWIZFOREVER"] = function(msg)
         db.minimap = db.minimap == false
         UpdateMini()
         Print("minimap button " .. (db.minimap and "shown" or "hidden (/twiz minimap brings it back)"))
+    elseif cmd == "cu" then
+        db.cuFollow = db.cuFollow == false
+        Print("Cheap Upgrades follows your talents: " .. (db.cuFollow ~= false and "on" or "off (pick its spec yourself)"))
+        if db.cuFollow ~= false and NS.CUFollow then NS.CUFollow(true) end
     elseif cmd == "help" then
-        Print("/twiz - open the menu   /twiz minimap - show/hide the minimap button")
+        Print("/twiz - open the menu   /twiz minimap - show/hide the minimap button   /twiz cu - Cheap Upgrades follows your talents on/off")
     else
         NS.Toggle()
     end
@@ -345,5 +349,51 @@ ev:SetScript("OnEvent", function(_, event, name)
         UpdateMini()
     end
 end)
+------------------------------------------------------------------------
+-- Cheap Upgrades follows your talents (1.4.0): its spec is whatever tree holds most of your
+-- points - Balance talents show caster upgrades (Intellect, spell damage, hit, crit), Restoration
+-- shows healing gear. It switches when you change talent spec. Feral keeps Cat or Bear as you had
+-- it. /twiz cu turns this off.
+------------------------------------------------------------------------
+function NS.CUFollow(say)
+    local CU = rawget(_G, "CheapUpgrades")
+    if not (db and db.cuFollow ~= false and CU and CU.Talents and CU.chardb and CU.TalentData and CU.SetSpec) then return end
+    if InCombatLockdown and InCombatLockdown() then return end
+    local ok, tree = pcall(CU.Talents.MainTree, CU.Talents)
+    if not ok or not tree then return end
+    local class = CU.GetClass and CU:GetClass()
+    if not class then return end
+    local candidates = {}
+    for id, ref in pairs(CU.TalentData.specs or {}) do
+        local c, key = id:match("^(%u+)%.(%u+)$")
+        if c == class and ref.tree == tree then candidates[#candidates + 1] = key end
+    end
+    if #candidates == 0 then return end
+    table.sort(candidates)
+    local cur = CU.GetSpec and CU:GetSpec()
+    local want = candidates[1]
+    for _, k in ipairs(candidates) do if cur and cur.key == k then want = k end end   -- Cat/Bear: keep yours
+    if #candidates > 1 and not (cur and cur.key == want) then
+        for _, k in ipairs(candidates) do if k == "CAT" then want = k end end
+    end
+    if cur and cur.key == want then return end
+    CU.chardb.watchSpecs = { [want] = true }
+    pcall(CU.SetSpec, CU, want)
+    local spec = CU.GetSpec and CU:GetSpec()
+    Print(("Cheap Upgrades now shows upgrades for %s (your talents). /twiz cu to stop following them."):format(spec and spec.name or want))
+end
+do
+    local cuEv = CreateFrame("Frame")
+    for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "PLAYER_TALENT_UPDATE", "CHARACTER_POINTS_CHANGED",
+        "ACTIVE_TALENT_GROUP_CHANGED", "PLAYER_REGEN_ENABLED" }) do pcall(cuEv.RegisterEvent, cuEv, e) end
+    local queued
+    cuEv:SetScript("OnEvent", function()
+        if queued then return end
+        queued = true
+        -- after Cheap Upgrades has read your talents itself
+        C_Timer.After(1.5, function() queued = false; NS.CUFollow() end)
+    end)
+end
+
 NS.Exists, NS.Loaded, NS.Enabled, NS.Select = Exists, Loaded, Enabled, Select
 TwizForever = NS
