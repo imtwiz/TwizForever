@@ -185,8 +185,8 @@ do
         if class ~= "DRUID" then return end
         local has = NS.Clearcasting and NS.Clearcasting()
         if has and not had then
-            local key = GetBindingKey and GetBindingKey("CLICK TwizHealButton:Clearcast")
-            local msg = "Clearcasting! " .. (key and ("press " .. key .. ": ") or "") .. "Wild Growth / Regrowth"
+            local key = GetBindingKey and GetBindingKey("CLICK TwizHealButton:LeftButton")
+            local msg = "Clearcasting! Shift + " .. (key or "your TwizHeal key") .. " (or Shift+click a bar): Wild Growth / Regrowth"
             if RaidNotice_AddMessage and RaidWarningFrame then
                 pcall(RaidNotice_AddMessage, RaidWarningFrame, msg, { r = 0.3, g = 1, b = 0.6 })
             end
@@ -1237,7 +1237,7 @@ local function Build()
             local m6 = self:GetAttribute("healmacro6")
             if key and m6 then key:SetAttribute("*macrotext-Decurse", m6) end
             local m7 = self:GetAttribute("healmacro7")
-            if key and m7 then key:SetAttribute("*macrotext-Clearcast", m7) end
+            if key and m7 then key:SetAttribute("*macrotext-Clearcast", m7); key:SetAttribute("shift-macrotext1", m7) end
             if key and m3 then key:SetAttribute("macrotext3", m3) end
             if key and m then key:SetAttribute("macrotext1", m) end
             if key and m2 then key:SetAttribute("macrotext2", m2) end
@@ -1251,6 +1251,7 @@ local function Build()
                 key:SetAttribute("macrotext4", key:GetAttribute("basemacro4"))
                 key:SetAttribute("*macrotext-Decurse", key:GetAttribute("basemacro6"))
                 key:SetAttribute("*macrotext-Clearcast", key:GetAttribute("basemacro7"))
+                key:SetAttribute("shift-macrotext1", key:GetAttribute("basemacro7"))
             end
         ]])
         b:HookScript("OnEnter", function(self) NS.hoverUnit = self:GetAttribute("unit") end)
@@ -1822,6 +1823,9 @@ Update = function()
                 local m7 = ClearcastMacro(unit, true)
                 if b:GetAttribute("healmacro7") ~= m7 then b:SetAttribute("healmacro7", m7) end
                 if NS.hoverUnit == unit then hovered7 = m7 end
+                -- Shift+click a bar: Clearcasting on that person
+                local s7b = m7 ~= "" and m7 or nil
+                if b:GetAttribute("shift-macrotext1") ~= s7b then b:SetAttribute("shift-macrotext1", s7b) end
                 SetMacro(b, m)
                 if b:GetAttribute("macrotext2") ~= m2 then b:SetAttribute("macrotext2", m2) end
                 if b:GetAttribute("healmacro") ~= m then b:SetAttribute("healmacro", m) end
@@ -1840,6 +1844,10 @@ Update = function()
         if btn:GetAttribute("*macrotext-Decurse") ~= k6 then btn:SetAttribute("*macrotext-Decurse", k6) end
         local k7 = hovered7 or base7
         if btn:GetAttribute("*macrotext-Clearcast") ~= k7 then btn:SetAttribute("*macrotext-Clearcast", k7) end
+        -- 1.30.1: Shift + your TwizHeal key spends Clearcasting (the game won't let an addon see the
+        -- buff mid-fight, so you tell it with Shift) - set out of combat, works in a fight
+        local s7 = k7 ~= "" and k7 or nil
+        if btn:GetAttribute("shift-macrotext1") ~= s7 then btn:SetAttribute("shift-macrotext1", s7) end
         -- 1.28.1: Ctrl + the TwizHeal key (or Ctrl + TwizBuff's key in a fight) decurses whoever you
         -- hover or target; Ctrl+Shift: your second cure. Set out of combat, works in a fight.
         local c6 = base6 ~= "" and base6 or nil

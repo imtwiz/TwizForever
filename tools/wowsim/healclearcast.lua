@@ -48,6 +48,13 @@ assert(m:find("/cast %[@mouseover,help,nodead%]%[@target,help,nodead%]%[@[%w]+%]
 -- a hovered bar points the key at that person
 local bm = tostring(TwizHealBar2:GetAttribute("healmacro7"))
 assert(bm:find("%[@party1%] Wild Growth") or bm:find("%[@party%d%] Wild Growth"), "bar macro: " .. bm)
+-- 1.30.1: the same key with Shift (and Shift+click a bar) spends the proc - works in combat
+local sm = tostring(TwizHealButton:GetAttribute("shift-macrotext1"))
+assert(sm == m, "Shift + key = the Clearcasting cast: " .. sm)
+local sb = tostring(TwizHealBar2:GetAttribute("shift-macrotext1"))
+assert(sb == bm, "Shift+click a bar")
+assert(TwizHealButton:GetAttribute("macrotext1") ~= sm, "the plain press still heals as before")
+assert(SIM.warnings[1]:find("Shift %+"), "alert says Shift: " .. SIM.warnings[1])
 L("ok")
 ]==]
 assert(loadstring(src .. "\n" .. rest))()
