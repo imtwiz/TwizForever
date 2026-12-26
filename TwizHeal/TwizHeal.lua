@@ -172,6 +172,51 @@ function NS.ReadRanks()
 end
 NS.ranks = ranks
 
+------------------------------------------------------------------------
+-- Your talents (1.29.0): read from the game, by name, so the plan fits your build
+------------------------------------------------------------------------
+NS.talents = {}
+function NS.ReadTalents()
+    local t = {}
+    local tabs = GetNumTalentTabs and select(2, pcall(GetNumTalentTabs)) or 0
+    for tab = 1, (tonumber(tabs) or 0) do
+        local ok, n = pcall(GetNumTalents, tab)
+        for i = 1, (ok and tonumber(n) or 0) do
+            local ok2, name, _, _, _, rank = pcall(GetTalentInfo, tab, i)
+            if ok2 and type(name) == "string" and tonumber(rank) and rank > 0 then t[name] = rank end
+        end
+    end
+    NS.talents = t
+    return t
+end
+local function Talent(name) return NS.talents[name] or 0 end
+NS.Talent = Talent
+
+-- Regrowth first: with Improved Regrowth, Regrowth's direct heal crits often enough that it beats
+-- Healing Touch - more Regrowths, fewer Healing Touches (/th regrowth off: the old way)
+local function RegrowthFirst()
+    if db and db.regrowthFirst == false then return false end
+    local _, class = UnitClass("player")
+    return class == "DRUID" and Talent("Improved Regrowth") > 0
+end
+NS.RegrowthFirst = RegrowthFirst
+
+-- what a rank really heals: your +healing talents, and for Regrowth its crit chance (spell crit +
+-- Improved Regrowth's 10% a rank; a crit heals 50% more)
+local function Expected(r)
+    local all = 1 + 0.02 * Talent("Gift of Nature")
+    local direct, hot = (r.avg or 0) * all, (r.hot or 0) * all
+    if r.name == "Regrowth" then
+        local crit = (GetSpellCritChance and tonumber(select(2, pcall(GetSpellCritChance, 4)))) or 0
+        crit = math.min(1, crit / 100 + 0.10 * Talent("Improved Regrowth"))
+        direct = direct * (1 + 0.5 * crit)
+    elseif r.name == "Rejuvenation" then
+        hot = hot * (1 + 0.05 * Talent("Improved Rejuvenation"))
+    end
+    return direct + hot
+end
+NS.Expected = Expected
+
 -- smallest heal of a kind ("direct", "fast", "hot"; true = fast for older callers) that
 -- covers the deficit within the overheal allowance and that you can afford
 local function PickRank(deficit, kind)
@@ -181,8 +226,9 @@ local function PickRank(deficit, kind)
     for _, r in ipairs(ranks) do
         if r.kind == kind and r.cost <= mana then
             best = r
-            -- the smallest rank that heals at least everything they're missing (cheapest that's enough)
-            if r.total >= deficit then return r end
+            -- the smallest rank that heals at least everything they're missing (cheapest that's enough);
+            -- 1.29.0: counting your talents and Regrowth's crits, so a smaller (cheaper) rank is often enough
+            if Expected(r) >= deficit then return r end
         end
     end
     if best then return best end
@@ -652,8 +698,10 @@ local function OocRule(unit)
     if fast and not hasFast then
         return PickRank(left or need, "fast") or fast, pct < SAVE_PCT and "low" or "Regrowth first"
     end
-    -- 5. combo done (Swiftmend on cooldown or not learned): Healing Touch for what's still missing
+    -- 5. combo done (Swiftmend on cooldown or not learned): Healing Touch for what's still missing -
+    --    with Improved Regrowth, another Regrowth (its crits make it the better heal)
     if left and left > 0 then
+        if RegrowthFirst() and fast then return PickRank(left, "fast") or fast, "Regrowth again" end
         return PickRank(left, "direct") or Best("direct"), "Regrowth on"
     end
     if hot and not hasHot then return hot, "topping off" end
@@ -809,8 +857,10 @@ local function SmartMacro(unit, ooc, only, oocUnit, castKey, noCombat)
         local saver = Saver()
         local sid = saver and C_Spell and C_Spell.GetSpellInfo and (function() local ok, i = pcall(C_Spell.GetSpellInfo, saver.name); return ok and i and i.spellID end)()
         if sid then ids[#ids + 1] = sid end
-        ids[#ids + 1] = cd.id
-        if not sid then ids[#ids + 1] = cd.id end
+        -- 1.29.0: with Improved Regrowth the cycle keeps going with Regrowth instead of Healing Touch
+        local after = RegrowthFirst() and fast.id or cd.id
+        ids[#ids + 1] = after
+        if not sid then ids[#ids + 1] = after end
         local opts = only and unit or ("[@mouseover,help,nodead] mouseover; [@target,help,nodead] target; " .. unit)
         cyc = CycleButton(castKey or "Key", opts, table.concat(ids, ","))
     end
@@ -823,7 +873,8 @@ local function SmartMacro(unit, ooc, only, oocUnit, castKey, noCombat)
         -- Regrowth, then Rejuvenation right after (instant), then Healing Touch
         local seq = { fast.label }
         if hot then seq[#seq + 1] = hot.label end
-        seq[#seq + 1] = direct.label; seq[#seq + 1] = direct.label
+        local after = RegrowthFirst() and fast or direct
+        seq[#seq + 1] = after.label; seq[#seq + 1] = after.label
         lines[#lines + 1] = "/castsequence " .. Chain("combat,", unit, only) .. " reset=12 " .. table.concat(seq, ", ")
     elseif combat then
         lines[#lines + 1] = "/cast " .. Chain("combat,", unit, only) .. " " .. combat.label
@@ -1954,6 +2005,7 @@ function NS.FightCount(kind, msg)
 end
 local ev = CreateFrame("Frame")
 for _, e in ipairs({ "ADDON_LOADED", "PLAYER_ENTERING_WORLD", "SPELLS_CHANGED", "LEARNED_SPELL_IN_TAB", "PLAYER_LEVEL_UP",
+    "CHARACTER_POINTS_CHANGED", "PLAYER_TALENT_UPDATE", "ACTIVE_TALENT_GROUP_CHANGED",
     "PLAYER_REGEN_ENABLED", "PLAYER_REGEN_DISABLED", "GROUP_ROSTER_UPDATE",
     "PLAYER_STARTED_MOVING", "PLAYER_STOPPED_MOVING", "UPDATE_MOUSEOVER_UNIT", "PLAYER_TARGET_CHANGED" }) do
     pcall(ev.RegisterEvent, ev, e)
@@ -1973,6 +2025,10 @@ ev:SetScript("OnEvent", function(_, event, a1)
         return
     end
     if not db then return end
+    if event == "PLAYER_ENTERING_WORLD" or event == "SPELLS_CHANGED" or event == "CHARACTER_POINTS_CHANGED"
+        or event == "PLAYER_TALENT_UPDATE" or event == "ACTIVE_TALENT_GROUP_CHANGED" then
+        pcall(NS.ReadTalents)
+    end
     if event == "PLAYER_REGEN_DISABLED" or event == "PLAYER_REGEN_ENABLED" then NS.SetBlockers(event == "PLAYER_REGEN_DISABLED") end
     if event == "PLAYER_REGEN_DISABLED" then NS.FightStart() elseif event == "PLAYER_REGEN_ENABLED" then NS.FightEnd() end
     if event == "PLAYER_REGEN_DISABLED" then return end
@@ -2038,6 +2094,16 @@ SlashCmdList.TWIZHEAL = function(msg)
         Print("Alt+click healing (Alt+Ctrl+click decurse) on the game's party/raid frames: " .. (db.clickCast and "on" or "off"))
     elseif cmd == "danger" and n then
         db.danger = math.max(0.05, math.min(n / 100, 0.9)); Print(("anyone at %d%% or less is healed first, whatever their role"):format(db.danger * 100))
+    elseif cmd == "regrowth" then
+        db.regrowthFirst = not (rest and rest:lower():find("off"))
+        Print("Regrowth first " .. (db.regrowthFirst and "on: with Improved Regrowth, more Regrowths (in combat and to top up) instead of Healing Touch" or "off: Healing Touch after the Regrowth / Rejuvenation / Swiftmend combo"))
+        NS.Update()
+    elseif cmd == "talents" then
+        NS.ReadTalents()
+        local list = {}
+        for name, r in pairs(NS.talents) do list[#list + 1] = name .. " " .. r end
+        table.sort(list)
+        Print("talents I read: " .. (#list > 0 and table.concat(list, ", ") or "none") .. ". Regrowth first: " .. (RegrowthFirst() and "on" or "off"))
     elseif cmd == "threshold" and n then
         db.threshold = math.max(0.3, math.min(n / 100, 1)); Print(("people below %d%% are worth a heal"):format(db.threshold * 100))
     elseif cmd == "combatrank" then
