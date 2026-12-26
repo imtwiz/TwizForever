@@ -173,6 +173,29 @@ end
 NS.ranks = ranks
 
 ------------------------------------------------------------------------
+-- Clearcasting alert (1.30.0): a free spell - tell you to press the Clearcasting key
+------------------------------------------------------------------------
+do
+    local ccEv = CreateFrame("Frame")
+    if not (ccEv.RegisterUnitEvent and pcall(ccEv.RegisterUnitEvent, ccEv, "UNIT_AURA", "player")) then pcall(ccEv.RegisterEvent, ccEv, "UNIT_AURA") end
+    local had = false
+    ccEv:SetScript("OnEvent", function(_, _, unit)
+        if unit ~= "player" or not NS.db or NS.db.clearcastAlert == false then return end
+        local _, class = UnitClass("player")
+        if class ~= "DRUID" then return end
+        local has = NS.Clearcasting and NS.Clearcasting()
+        if has and not had then
+            local key = GetBindingKey and GetBindingKey("CLICK TwizHealButton:Clearcast")
+            local msg = "Clearcasting! " .. (key and ("press " .. key .. ": ") or "") .. "Wild Growth / Regrowth"
+            if RaidNotice_AddMessage and RaidWarningFrame then
+                pcall(RaidNotice_AddMessage, RaidWarningFrame, msg, { r = 0.3, g = 1, b = 0.6 })
+            end
+        end
+        had = has and true or false
+    end)
+end
+
+------------------------------------------------------------------------
 -- Your talents (1.29.0): read from the game, by name, so the plan fits your build
 ------------------------------------------------------------------------
 NS.talents = {}
@@ -661,6 +684,11 @@ local function OocRule(unit)
         local r = PickRank(left0 > 0 and left0 or (need or 0), q.heal) or Best(q.heal)
         if r then return setmetatable({ swift = q.swift }, { __index = r }), "Nature's Swiftness" end
     end
+    -- Clearcasting (1.30.0): a free spell - Wild Growth if it's ready, else your top Regrowth
+    if not moving and pct < 1 and NS.Clearcasting() then
+        local cc = NS.ClearcastSpell()
+        if cc then return cc, "Clearcasting" end
+    end
     local hasHot = not hidden and hot and hots[hot.name]
     local hasFast = not hidden and fast and hots[fast.name]
     -- no 89% limit out of combat (1.23.0): a press always heals. The smallest Healing Touch that
@@ -913,6 +941,52 @@ local function EmergencyMacro(unit, only)
 end
 NS.EmergencyMacro = EmergencyMacro
 
+-- Clearcasting (1.30.0): Omen of Clarity made your next spell free - spend it on the biggest heal:
+-- Wild Growth, or your top Regrowth when Wild Growth is on cooldown or not learned
+local CLEARCAST_IDS = { 16870 }
+function NS.Clearcasting()
+    if C_UnitAuras and C_UnitAuras.GetPlayerAuraBySpellID then
+        for _, id in ipairs(CLEARCAST_IDS) do
+            local ok, a = pcall(C_UnitAuras.GetPlayerAuraBySpellID, id)
+            if ok and a then return true end
+        end
+    end
+    if C_UnitAuras and C_UnitAuras.GetAuraDataBySpellName then
+        local ok, a = pcall(C_UnitAuras.GetAuraDataBySpellName, "player", "Clearcasting", "HELPFUL")
+        if ok and a then return true end
+    end
+    return false
+end
+local function Knows(name)
+    local info = C_Spell and C_Spell.GetSpellInfo and select(2, pcall(C_Spell.GetSpellInfo, name))
+    local id = type(info) == "table" and info.spellID
+    return id and ((IsPlayerSpell and IsPlayerSpell(id)) or (IsSpellKnown and IsSpellKnown(id))) and true or false
+end
+NS.Knows = Knows
+-- what a Clearcasting proc should cast right now (out of combat, where TwizHeal can see cooldowns)
+function NS.ClearcastSpell()
+    local _, class = UnitClass("player")
+    if class ~= "DRUID" then return nil end
+    if Knows("Wild Growth") and SpellReady("Wild Growth") then
+        return { name = "Wild Growth", label = "Wild Growth", kind = "group" }
+    end
+    return Best("fast")   -- your top Regrowth rank
+end
+-- the Clearcasting key: works in combat - Wild Growth, and if it's on cooldown (that cast fails
+-- without using the press) your top Regrowth on the same person
+local function ClearcastMacro(unit, only)
+    local _, class = UnitClass("player")
+    if class ~= "DRUID" then return "" end
+    local fast = Best("fast")
+    local pre = Stop() .. "/cancelform [form]\n"
+    local lines = {}
+    if Knows("Wild Growth") then lines[#lines + 1] = "/cast " .. Chain("", unit, only) .. " Wild Growth" end
+    if fast then lines[#lines + 1] = "/cast " .. Chain("", unit, only) .. " Regrowth" end   -- plain name = top rank
+    if #lines == 0 then return "" end
+    return pre .. table.concat(lines, "\n")
+end
+NS.ClearcastMacro = ClearcastMacro
+
 -- the Nature's Swiftness key (1.19.0): Nature's Swiftness, then your biggest Healing Touch -
 -- instant. For combat, where the game hides health: hover a bar that's red / under 40% and press
 -- it. (Nature's Swiftness on cooldown: the press does nothing - use the emergency key.)
@@ -1162,6 +1236,8 @@ local function Build()
             if key and m4 then key:SetAttribute("macrotext4", m4) end
             local m6 = self:GetAttribute("healmacro6")
             if key and m6 then key:SetAttribute("*macrotext-Decurse", m6) end
+            local m7 = self:GetAttribute("healmacro7")
+            if key and m7 then key:SetAttribute("*macrotext-Clearcast", m7) end
             if key and m3 then key:SetAttribute("macrotext3", m3) end
             if key and m then key:SetAttribute("macrotext1", m) end
             if key and m2 then key:SetAttribute("macrotext2", m2) end
@@ -1174,6 +1250,7 @@ local function Build()
                 key:SetAttribute("macrotext3", key:GetAttribute("basemacro3"))
                 key:SetAttribute("macrotext4", key:GetAttribute("basemacro4"))
                 key:SetAttribute("*macrotext-Decurse", key:GetAttribute("basemacro6"))
+                key:SetAttribute("*macrotext-Clearcast", key:GetAttribute("basemacro7"))
             end
         ]])
         b:HookScript("OnEnter", function(self) NS.hoverUnit = self:GetAttribute("unit") end)
@@ -1714,7 +1791,9 @@ Update = function()
         btn:SetAttribute("basemacro4", base4)
         local base6 = DecurseMacro(fallback)
         btn:SetAttribute("basemacro6", base6)
-        local hovered6
+        local base7 = ClearcastMacro(fallback)
+        btn:SetAttribute("basemacro7", base7)
+        local hovered6, hovered7
         local m5 = GroupMacro()
         if btn:GetAttribute("macrotext5") ~= m5 then btn:SetAttribute("macrotext5", m5) end
         local hovered, hovered2, hovered3, hovered4
@@ -1740,6 +1819,9 @@ Update = function()
                 if b:GetAttribute("ctrl-macrotext1") ~= d6 then b:SetAttribute("ctrl-macrotext1", d6) end
                 if b:GetAttribute("ctrl-shift-macrotext1") ~= d6 then b:SetAttribute("ctrl-shift-macrotext1", d6) end
                 if NS.hoverUnit == unit then hovered6 = m6 end
+                local m7 = ClearcastMacro(unit, true)
+                if b:GetAttribute("healmacro7") ~= m7 then b:SetAttribute("healmacro7", m7) end
+                if NS.hoverUnit == unit then hovered7 = m7 end
                 SetMacro(b, m)
                 if b:GetAttribute("macrotext2") ~= m2 then b:SetAttribute("macrotext2", m2) end
                 if b:GetAttribute("healmacro") ~= m then b:SetAttribute("healmacro", m) end
@@ -1756,6 +1838,8 @@ Update = function()
         if btn:GetAttribute("macrotext4") ~= k4 then btn:SetAttribute("macrotext4", k4) end
         local k6 = hovered6 or base6
         if btn:GetAttribute("*macrotext-Decurse") ~= k6 then btn:SetAttribute("*macrotext-Decurse", k6) end
+        local k7 = hovered7 or base7
+        if btn:GetAttribute("*macrotext-Clearcast") ~= k7 then btn:SetAttribute("*macrotext-Clearcast", k7) end
         -- 1.28.1: Ctrl + the TwizHeal key (or Ctrl + TwizBuff's key in a fight) decurses whoever you
         -- hover or target; Ctrl+Shift: your second cure. Set out of combat, works in a fight.
         local c6 = base6 ~= "" and base6 or nil
@@ -2072,6 +2156,7 @@ _G["BINDING_NAME_CLICK TwizHealButton:RightButton"] = "Instant heal (Rejuvenatio
 _G["BINDING_NAME_CLICK TwizHealButton:MiddleButton"] = "Emergency: Rejuvenation, then Swiftmend or Regrowth (press twice)"
 _G["BINDING_NAME_CLICK TwizHealButton:Button4"] = "Nature's Swiftness + Healing Touch (hover someone under 40%)"
 _G["BINDING_NAME_CLICK TwizHealButton:Decurse"] = "Decurse the hovered bar (Shift: poison) - works in combat"
+_G["BINDING_NAME_CLICK TwizHealButton:Clearcast"] = "Clearcasting: Wild Growth, or top Regrowth if it's on cooldown - works in combat"
 _G["BINDING_NAME_CLICK TwizHealButton:Button5"] = "Tranquility (3+ under 40%; won't cut its own channel)"
 
 SLASH_TWIZHEAL1 = "/th"
