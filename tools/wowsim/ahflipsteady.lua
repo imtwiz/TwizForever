@@ -114,5 +114,19 @@ SIM.PutInBags(LINEN, 60); mats(LINEN, { { unit = 230, qty = 60, owner = "B" } })
 ns.FlipScanned(); ns.StartFlip(); SIM.Advance(3)
 assert(ns.flipCur and ns.flipCur.kind == "SELL" and ns.flipCur.qty == 60, "posts all 60 in one go: " .. tostring(ns.flipCur and ns.flipCur.qty))
 ns.StopFlip()
+-- 2.34.2: units you already carried aren't the flip's. 198 bought (in the mail), 9 of your own in bags: nothing to post yet
+for k in pairs(SIM.bags) do SIM.bags[k] = nil end
+SIM.PutInBags(LINEN, 9)
+ns.FlipDB().lots[tostring(LINEN)] = { id = LINEN, name = "Linen Cloth", q = 198, n = 198, c = 198 * 150, target = 250, vend = 13, exp = 0, t = time(), posts = {}, own = 9 }
+ns.FlipScanned(); ns.StartFlip(); SIM.Advance(3)
+assert(not (ns.flipCur and ns.flipCur.kind == "SELL"), "doesn't post your own 9: " .. tostring(ns.flipCur and ns.flipCur.qty))
+local act; for _, r in ipairs(ns.FlipRows()) do if r.itemID == LINEN then act = r.act end end
+assert(act == "MAIL", "shows the flip as in the mail: " .. tostring(act))
+ns.StopFlip()
+SIM.PutInBags(LINEN, 198)      -- mail collected
+ns.FlipInvest(20 * G); SIM.money = 30 * G
+ns.FlipScanned(); ns.StartFlip(); SIM.Advance(3)
+assert(ns.flipCur and ns.flipCur.kind == "SELL" and ns.flipCur.qty == 198, "then posts the 198: " .. tostring(ns.flipCur and ns.flipCur.qty))
+ns.StopFlip()
 AuctionHouseFrame.__shown = false; SIM.Fire("AUCTION_HOUSE_CLOSED"); SIM.Advance(1)
 print("OK ahflipsteady")

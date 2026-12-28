@@ -120,6 +120,7 @@ assert(ns.flipCur.stage == "confirm" and count("ConfirmCommoditiesPurchase") == 
 ns.FlipNext(); ns.FlipNext(); SIM.money = SIM.money - 300; SIM.Advance(2)
 assert(count("ConfirmCommoditiesPurchase") == 1, "one press, one purchase")
 assert(ns.FlipDB().lots[tostring(TOOTH)].q == 3, "tracked")
+assert(ns.FlipDB().lots[tostring(TOOTH)].own == 0, "remembers you had none in your bags when it bought")
 -- the vest
 SIM.onPlaceBid = function(id, amount)
     SIM.money = SIM.money - amount

@@ -534,13 +534,24 @@ local function InBags(lot)
     return n, locs
 end
 
-local function AddLot(d, qty, cost)
+-- 2.34.2: the flip's own units in your bags. Bought items come by mail, so units of the same item you
+-- already carried aren't the flip's: lot.own remembers how many you had when you bought, and those are
+-- left alone (before, Auto Flip offered to post your own 9 Black Diamonds while the 198 it bought sat in the mail).
+local function FlipHave(lot)
+    local n, locs = InBags(lot)
+    local own = lot.own or 0
+    if n < own then own = n; lot.own = n end        -- you used, sold or banked some of your own
+    return math.max(0, n - own), locs, n
+end
+
+local function AddLot(d, qty, cost, ownBefore)
     local db = DB()
     local lot = db.lots[d.key]
     if not lot then
         lot = { id = d.itemID, gear = d.kind == "GEAR" or nil, q = 0, n = 0, c = 0, exp = 0, posts = {} }
         db.lots[d.key] = lot
     end
+    if ownBefore and lot.q <= 0 then lot.own = ownBefore end
     lot.name = d.name or C_Item.GetItemInfo(d.itemID) or lot.name
     lot.link = d.link or lot.link
     lot.vend = select(11, C_Item.GetItemInfo(d.link or d.itemID)) or lot.vend or 0
@@ -648,7 +659,7 @@ end
 local function Bought(c)
     if c.done then return end
     c.done = true
-    AddLot(c.d, c.d.qty, c.price)
+    AddLot(c.d, c.d.qty, c.price, c.ownBefore)
     ns.Print(("Bought %s x%d for %s. %s"):format(Label(c.d), c.d.qty, ns.Money(c.price),
         c.d.kind == "VENDOR" and "Sell it to a vendor." or ("Resell at about " .. ns.Money(c.d.target) .. ".")))
     local list = live[c.d.key]
@@ -791,7 +802,7 @@ end
 
 local WAIT = 180
 local function CheckSell(key, lot)
-    local have, locs = InBags(lot)
+    local have, locs = FlipHave(lot)
     local qty = math.min(have, lot.q)
     if qty <= 0 then return false end
     if ns.KeepSupply and ns.KeepSupply(lot.id) then return false end
@@ -933,6 +944,7 @@ function ns.FlipNext()
         return Refresh()
     end
     c.stage, c.at, c.before = "buying", GetTime(), GetMoney()
+    c.ownBefore = InBags({ id = c.d.itemID, gear = c.d.kind == "GEAR" or nil, name = c.d.name })
     if c.commodity then C_AuctionHouse.ConfirmCommoditiesPurchase(c.d.itemID, c.d.qty)
     else C_AuctionHouse.PlaceBid(c.auctionID, c.price) end
     C_Timer.After(5, function()
@@ -971,7 +983,7 @@ function ns.FlipRows()
         local listed = lot.n - lot.q
         local base = { key = key, itemID = lot.id, link = lot.link, name = lot.name, lot = lot, target = lot.target, price = lot.c / math.max(1, lot.n) }
         if lot.q > 0 then
-            local have = math.min(InBags(lot), lot.q)
+            local have = math.min(FlipHave(lot), lot.q)
             local r = CopyTable(base)
             r.qty = lot.q
             r.act = lot.vendor and "VENDOR" or have == 0 and "MAIL" or (lot.hold or lot.broke) and "HOLD" or "SELL"
@@ -1223,7 +1235,7 @@ ev:SetScript("OnEvent", function(_, event, a1, a2)
         merchantHad = {}
         local list = {}
         for key, lot in pairs(DB().lots) do
-            local n = InBags(lot)
+            local n = FlipHave(lot)
             merchantHad[key] = n
             if lot.vendor and n > 0 then list[#list + 1] = lot.link or lot.name or "item" end
         end
@@ -1234,7 +1246,7 @@ ev:SetScript("OnEvent", function(_, event, a1, a2)
         for key, n in pairs(had) do
             local lot = DB().lots[key]
             -- only what's now missing from the flips: your own extra units of the same item go first
-            local gone = lot and math.min(lot.q, n) - math.min(lot.q, (InBags(lot))) or 0
+            local gone = lot and math.min(lot.q, n) - math.min(lot.q, (FlipHave(lot))) or 0
             if gone > 0 then lot.q = lot.q - gone; Settle(key, lot, gone, (lot.vend or 0) * gone) end
         end
     elseif event == "BAG_UPDATE_DELAYED" then
