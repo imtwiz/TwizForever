@@ -1,0 +1,111 @@
+-- TwizAH 2.31.0: Auto Flip - what it buys, what it refuses, one press per purchase or post, and the books
+local L = function(s) SIM.log[#SIM.log + 1] = s end
+local G, S_ = 10000, 100
+local CLOAK, VEST, LINEN, BAIT, WALL, SLOW, TOOTH, SHIELD = 6000, 6001, 2589, 2592, 4306, 4338, 5100, 6002
+SIM.money = 2 * G
+SIM.items[CLOAK] = { name = "Bandit Cloak", vendor = 80, classID = 4, subID = 1, quality = 2, gear = true, equip = "INVTYPE_CLOAK" }
+SIM.items[VEST]  = { name = "Bandit Vest", vendor = 90, classID = 4, subID = 2, quality = 2, gear = true, equip = "INVTYPE_CHEST" }
+SIM.items[SHIELD] = { name = "Old Vest", vendor = 90, classID = 4, subID = 3, quality = 2, gear = true, equip = "INVTYPE_CHEST", level = 35 }
+SIM.items[LINEN] = { name = "Linen Cloth", vendor = 13, classID = 7, quality = 1 }
+SIM.items[BAIT]  = { name = "Wool Cloth", vendor = 33, classID = 7, quality = 1 }
+SIM.items[WALL]  = { name = "Silk Cloth", vendor = 150, classID = 7, quality = 1 }
+SIM.items[SLOW]  = { name = "Mageweave Cloth", vendor = 250, classID = 7, quality = 1 }
+SIM.items[TOOTH] = { name = "Shiny Tooth", vendor = 500, classID = 15, quality = 1 }
+local function gear(sfx, id, unit, auction, extra)
+    local l = { unit = unit, qty = 1, owner = "S" .. auction, auctionID = auction, sfx = sfx, minBid = unit }
+    for k, v in pairs(extra or {}) do l[k] = v end
+    local a = SIM.ah[id] or { commodity = false, listings = {} }; SIM.ah[id] = a
+    a.listings[#a.listings + 1] = l
+end
+-- the good one: 5s, next same suffix 40s. The Whale next to it is cheap but unwanted.
+gear("of the Monkey", VEST, 5 * S_, 11); gear("of the Monkey", VEST, 40 * S_, 12); gear("of the Monkey", VEST, 45 * S_, 13)
+gear("of the Whale", VEST, 8 * S_, 14); gear("of the Whale", VEST, 60 * S_, 15); gear("of the Whale", VEST, 18 * S_, 16)
+-- looks great, but the only other price is a fishing buyout (tiny opening bid)
+gear("of the Tiger", VEST, 9 * S_, 17); gear("of the Tiger", VEST, 90 * S_, 18, { minBid = 1 })
+-- too high level
+gear("of the Bear", SHIELD, 5 * S_, 21); gear("of the Bear", SHIELD, 60 * S_, 22); gear("of the Bear", SHIELD, 70 * S_, 23)
+-- below vendor price
+SIM.ah[TOOTH] = { commodity = true, listings = { { unit = 100, qty = 3, owner = "A" }, { unit = 900, qty = 5, owner = "B" } } }
+local function mats(id, t) SIM.ah[id] = { commodity = true, listings = t } end
+mats(LINEN, { { unit = 100, qty = 20, owner = "A" }, { unit = 200, qty = 60, owner = "B" }, { unit = 210, qty = 200, owner = "C" }, { unit = 220, qty = 50, owner = "D" }, { unit = 230, qty = 50, owner = "E" }, { unit = 240, qty = 50, owner = "F" } })
+
+-- links with suffixes, the way the game writes them
+local SFX = { ["of the Monkey"] = 611, ["of the Whale"] = 612, ["of the Tiger"] = 613, ["of the Bear"] = 614 }
+local function link(id, sfx) return ("|cff1eff00|Hitem:%d::::::%d:::|h[%s %s]|h|r"):format(id, SFX[sfx], SIM.items[id].name, sfx) end
+local realInfo = C_Item.GetItemInfo
+C_Item.GetItemInfo = function(x)
+    local id = type(x) == "string" and tonumber(x:match("item:(%d+)")) or x
+    local r = { realInfo(id) }
+    if not r[1] then return nil end
+    local it = SIM.items[id]
+    if type(x) == "string" and x:match("|h%[(.-)%]") then r[1], r[2] = x:match("|h%[(.-)%]"), x end
+    r[5], r[9] = it.level or 12, it.equip or ""
+    return unpack(r, 1, 14)
+end
+C_AuctionHouse.GetReplicateItemLink = function(i) local r = SIM.rep[i + 1]; return r and (r.l.sfx and link(r.id, r.l.sfx) or select(2, C_Item.GetItemInfo(r.id))) end
+local realRow = C_AuctionHouse.GetItemSearchResultInfo
+local bySuffix = true
+local function rowsOf(key)
+    local out = {}
+    for _, l in ipairs(SIM.ah[key.itemID].listings) do
+        if (key.itemSuffix or 0) == 0 or (bySuffix and SFX[l.sfx] == key.itemSuffix) then out[#out + 1] = l end
+    end
+    table.sort(out, function(a, b) return a.unit < b.unit end)
+    return out
+end
+C_AuctionHouse.GetNumItemSearchResults = function(key) return #rowsOf(key) end
+C_AuctionHouse.GetItemSearchResultInfo = function(key, i)
+    local l = rowsOf(key)[i]
+    return l and { itemKey = key, itemLink = not l.nolink and link(key.itemID, l.sfx) or nil, buyoutAmount = l.unit, quantity = 1,
+        containsOwnerItem = l.mine or false, auctionID = l.auctionID, minBid = l.minBid }
+end
+C_AuctionHouse.GetItemKeyFromItem = function(loc) local s = SIM.bags[loc.bag .. ":" .. loc.slot]; return C_AuctionHouse.MakeItemKey(s.id, 0, SFX[s.sfx] or 0) end
+local realBag = C_Container.GetContainerItemInfo
+C_Container.GetContainerItemInfo = function(b, s)
+    local r = realBag(b, s); local x = SIM.bags[b .. ":" .. s]
+    if r and x.sfx then r.hyperlink = link(x.id, x.sfx) end
+    return r
+end
+
+local ns = SIM.LoadAddon(REPO .. "/TwizAH", "TwizAH")
+SIM.Fire("ADDON_LOADED", "TwizAH"); SIM.Fire("PLAYER_LOGIN"); SIM.Advance(1)
+-- TwizAH 2.33.1: the Flip list stays steady - no full replan on every gold change, refresh or skip
+ns.S.autoFullScan = false; ns.S.autoScanBags = false
+AuctionHouseFrame.__shown = true
+SIM.Fire("AUCTION_HOUSE_SHOW"); SIM.Advance(6)
+ns.UI.SetTab("FLIP"); SIM.Advance(1)
+SlashCmdList.DEPOSITWISE("fullscan"); SIM.Advance(10)
+ns.FlipInvest(2 * G)
+local passes = 0
+local realVG = ns.IsVariantGear
+ns.IsVariantGear = function(...) passes = passes + 1; return realVG(...) end   -- once per scanned item per replan
+local plan = ns.FlipPlan(true)
+local per = passes
+assert(per > 0 and #plan == 2, "plan built: " .. #plan)
+local function replans() return passes / per end
+-- gold changes and constant redraws while you shop: no replan
+passes = 0
+for i = 1, 20 do SIM.money = SIM.money - 10; SIM.Fire("PLAYER_MONEY"); ns.FlipRows(); ns.UI.Refresh(); SIM.Advance(0.1) end
+L(("replans after 20 gold changes: %.1f"):format(replans()))
+assert(replans() == 0, "gold changes don't rebuild the plan")
+-- an item that's gone when checked leaves just its own row, in place, with no replan
+SIM.ah[TOOTH].listings = {}
+passes = 0
+ns.StartFlip(); SIM.Advance(0.1)
+local p0 = passes        -- the start may build it once
+SIM.Advance(3)
+local buys = {}
+for _, r in ipairs(ns.FlipRows()) do if r.act == "BUY" then buys[#buys + 1] = r.name or tostring(r.itemID) end end
+L("buy rows: " .. table.concat(buys, ", "))
+assert(#buys == 1 and buys[1] == "Bandit Vest of the Monkey", "the gone item's row is removed, the rest stay")
+assert((passes - p0) / per <= 1, "skipping it didn't keep rebuilding: " .. (passes - p0) / per)
+assert(ns.flipCur and ns.flipCur.d.name == "Bandit Vest of the Monkey", "next one is checked right away")
+-- while a run is busy, the automatic full scan waits
+ns.S.autoFullScan = true; ns.db.lastFullScan = 0
+local scans = 0; local realFS = ns.StartFullScan; ns.StartFullScan = function(...) scans = scans + 1 end
+SIM.Advance(16)
+ns.StartFullScan = realFS
+assert(scans == 0, "no automatic full scan in the middle of a run")
+ns.StopFlip()
+AuctionHouseFrame.__shown = false; SIM.Fire("AUCTION_HOUSE_CLOSED"); SIM.Advance(1)
+print("OK ahflipsteady")

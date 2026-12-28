@@ -1160,7 +1160,7 @@ ev:SetScript("OnEvent", function(_, event, arg1)
         ns.autoScanTicker = C_Timer.NewTicker(15, function()
             if not ns.ahOpen or not ns.S.autoFullScan then return end
             if ns.scanning or ns.processingTicker or fullScanPending then return end
-            if ns.recipeRun or ns.recipeBuy or ns.buy or ns.flipCur then return end -- don't start a full scan in the middle of buying
+            if ns.recipeRun or ns.recipeBuy or ns.buy or ns.flipCur or (ns.flipRun and not ns.flipRun.idle) then return end -- don't start a full scan in the middle of buying
             if ns.FullScanCooldownLeft() == 0 then
                 ns.Print("Starting an automatic full scan (/dw autofull off to stop).")
                 ns.StartFullScan()

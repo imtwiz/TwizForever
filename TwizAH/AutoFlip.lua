@@ -85,6 +85,8 @@ ns.flipRun = nil         -- { spent, buys, posts, idle }
 local cur                -- the step waiting for you: { kind, stage, d, ... }
 local skipped, bad, live, nextCheck = {}, {}, {}, {}
 local planCache, planAt
+local planDirty, replanQueued = false, false
+local listCache, listAt          -- the Flip tab's rows, kept for half a second
 local needInfo, infoTries = false, 0
 local why = {}           -- what the last plan turned down, and why: /dw flip why
 local function No(reason) why[reason] = (why[reason] or 0) + 1 end
@@ -136,7 +138,18 @@ local function DepositFits(dep)
     return dep <= GetMoney() and held + out + dep <= ns.FlipPot()
 end
 
-local function Invalidate() planCache = nil end
+-- 2.33.1: the list stays put. Something changed: work the plan out again, but at most every few seconds
+-- (each time is a pass over the whole scan, which made the window hitch and reshuffle on every buy).
+local REPLAN_GAP = 5
+local function Invalidate() planDirty = true; listCache = nil end
+local function Reset() planCache, planDirty, listCache = nil, false, nil end     -- fresh scan or new settings: right away
+-- one item is done (bought, gone, dearer): take just that row out, in place
+local function Drop(key)
+    if key and planCache then
+        for i = #planCache, 1, -1 do if planCache[i].key == key then table.remove(planCache, i) end end
+    end
+    listCache = nil
+end
 ns.FlipInvalidate = Invalidate
 
 ------------------------------------------------------------------------
@@ -325,9 +338,19 @@ end
 
 -- { kind = "GEAR"|"MATS"|"VENDOR", key, itemID, name, link, qty, cost, target, profit, why }, best first
 function ns.FlipPlan(force)
-    if planCache and not force and GetTime() - planAt < 20 then return planCache end
+    if planCache and not force then
+        local age = GetTime() - planAt
+        if not planDirty and age < 60 then return planCache end
+        if age < REPLAN_GAP then
+            if not replanQueued then
+                replanQueued = true
+                C_Timer.After(REPLAN_GAP - age + 0.05, function() replanQueued = false; if ns.UI then ns.UI.Refresh() end end)
+            end
+            return planCache
+        end
+    end
     local plan = {}
-    planCache, planAt = plan, GetTime()
+    planCache, planAt, planDirty, listCache = plan, GetTime(), false, nil
     needInfo = false
     wipe(why)
     if not ns.rawScan then return plan end
@@ -597,7 +620,7 @@ end
 local function Refresh() if ns.UI then ns.UI.Refresh() end; if ns.UpdateWheelPost then ns.UpdateWheelPost() end end
 local function SetCur(c) cur = c; ns.flipCur = c; Refresh() end
 local function Skip(key, msg)
-    if key then skipped[key] = true end
+    if key then skipped[key] = true; Drop(key) end
     if msg then ns.Print(msg) end
     Invalidate(); SetCur(nil)
 end
@@ -630,6 +653,7 @@ local function Bought(c)
     else
         skipped[c.d.key] = true        -- that gap is closed until the next full scan
     end
+    Drop(c.d.key)
     Invalidate()
     if cur == c then SetCur(nil) else Refresh() end
 end
@@ -840,7 +864,7 @@ ns.FlipStep = Step
 
 -- fresh prices: forget what was checked against the old ones
 function ns.FlipScanned()
-    wipe(live); wipe(skipped); Invalidate(); infoTries = 0
+    wipe(live); wipe(skipped); Reset(); infoTries = 0
     for _, lot in pairs(DB().lots) do lot.vendor = lot.toVendor end
     if ns.flipRun then ns.flipRun.idle = false end
 end
@@ -854,7 +878,7 @@ function ns.StartFlip()
         return
     end
     if OtherPurchase() then ns.Print("Finish or cancel the purchase you've started first."); return end
-    wipe(skipped); wipe(nextCheck); Invalidate()
+    wipe(skipped); wipe(nextCheck); Reset()
     ns.FlipForget(false)
     ns.flipRun = { spent = 0, buys = 0, posts = 0, idle = false }
     local _, perItem = ns.FlipBudget()
@@ -929,9 +953,8 @@ local ACT = {
     BUY = "|cff8fe08fBuy|r", SELL = "|cfff0c45cPost|r", LISTED = "|cff8080ffListed|r", MAIL = "|cff40c0ffIn mail|r",
     HOLD = "|cffffd100Hold|r", VENDOR = "|cffff8040Vendor it|r",
 }
-local listCache, listAt
 function ns.FlipRows()
-    if listCache and listAt == GetTime() then return listCache end
+    if listCache and GetTime() - listAt < 0.5 then return listCache end
     local out = {}
     for key, lot in pairs(DB().lots) do
         local listed = lot.n - lot.q
@@ -1129,7 +1152,7 @@ function ns.FlipCommand(rest)
     else
         ns.Print("/dw flip start | stop | next | why | invest 10g | hours 2 or 8 | minprofit 3s | goal 1000g | forget")
     end
-    Invalidate(); ns.UI.Refresh()
+    Reset(); ns.UI.Refresh()
 end
 
 ------------------------------------------------------------------------
@@ -1176,7 +1199,7 @@ ev:SetScript("OnEvent", function(_, event, a1, a2)
         elseif lastGear and lastGear.unsure and a1 == lastGear.auctionID then Bought(lastGear) end
     elseif event == "PLAYER_MONEY" then
         if c and c.stage == "buying" and not c.commodity and Confirmed(c) then Bought(c) end
-        Invalidate()
+        listCache = nil       -- 2.33.1: no replan here; the price and your limit are checked again before every buy
     elseif event == "AUCTION_HOUSE_SHOW_ERROR" then
         if c and c.auctionID and c.stage == "buying" then
             c.done = true
