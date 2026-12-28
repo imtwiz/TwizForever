@@ -55,6 +55,31 @@ local sb = tostring(TwizHealBar2:GetAttribute("shift-macrotext1"))
 assert(sb == bm, "Shift+click a bar")
 assert(TwizHealButton:GetAttribute("macrotext1") ~= sm, "the plain press still heals as before")
 assert(SIM.warnings[1]:find("Shift %+"), "alert says Shift: " .. SIM.warnings[1])
+-- TwizBuff 1.7.6: in a fight its key never presses a macro button (the game blocks a macro inside
+-- a macro): TwizHeal's cycle button directly, and its Ctrl / Shift lines copied in
+SlashCmdList.TWIZHEAL("regrowth on"); SIM.Advance(0.3)
+local NB = SIM.LoadAddon(REPO .. "/TwizBuff", "TwizBuff")
+SIM.Fire("ADDON_LOADED", "TwizBuff"); SIM.Fire("PLAYER_ENTERING_WORLD"); SIM.Advance(1.5)
+local bm2 = tostring(TwizBuffButton:GetAttribute("macrotext1") or TwizBuffButton:GetAttribute("macrotext"))
+for l in bm2:gmatch("[^\n]+") do L("buff key: " .. l) end
+assert(not bm2:find("/click [^\n]*TwizHealButton"), "no click of TwizHeal macro button:\n" .. bm2)
+assert(bm2:find("/click %[combat,nomod%] TwizHealCycle"), "plain press in a fight: the cycle button")
+assert(bm2:find("%[combat,mod:shift,nomod:ctrl,@mouseover,help,nodead%]") and bm2:find("Wild Growth"), "Shift: Clearcasting lines")
+-- TwizHeal changing its key refreshes TwizBuff's copy right away
+units.party1.hp = 1999; SIM.hots.party1 = {}; SIM.Advance(0.5)
+units.party2 = units.party2 or units.party1
+TwizHealButton:SetAttribute("macrotext1", "/click [combat] TwizHealCycleKey\n/cast [@party2] Regrowth")
+SIM.Advance(0.3)
+local bm3 = tostring(TwizBuffButton:GetAttribute("macrotext"))
+assert(bm3:find("/cast %[nocombat,@party2%] Regrowth") or not bm3:find("nocombat,@party1"), "follows TwizHeal's key:\n" .. bm3)
+-- 1.32.0: each power box shows its %
+UnitPower = function(u, t) return t == 0 and 640 or t == 3 and 35 or t == 1 and 20 or 0 end
+UnitPowerMax = function(u, t) return t == 0 and 1000 or 100 end
+UnitPowerType = function(u) return u == "player" and 3 or 0 end
+SIM.Advance(0.3)
+local b1 = TwizHealBar1
+L(("power %%: %s | %s | %s"):format(tostring(b1.mana.txt:GetText()), tostring(b1.power.txt:GetText()), tostring(b1.power2.txt:GetText())))
+assert(b1.mana.txt:GetText() == "64%" and b1.power.txt:GetText() == "35%" and b1.power2.txt:GetText() == "20%", "% in each box")
 L("ok")
 ]==]
 assert(loadstring(src .. "\n" .. rest))()

@@ -453,6 +453,65 @@ NS.StableUnit = Stable
 -- the macro line that casts spell on unit, downranked if they're too low for your best rank.
 -- Every line checks the person is still there and friendly - if not it does nothing, instead of
 -- the game casting it on you.
+-- a macro's lines with conditions added to every clause ("[@target,help]" -> "[combat,mod:ctrl,@target,help]")
+function NS.WithCond(text, cond)
+    local out = {}
+    for line in (text or ""):gmatch("[^\n]+") do
+        local cmd, rest = line:match("^(/%S+)%s*(.*)$")
+        if cmd and rest ~= "" then
+            if rest:find("^%[") then
+                rest = rest:gsub("%[(.-)%]", function(c) return "[" .. cond .. (c ~= "" and ("," .. c) or "") .. "]" end)
+            else
+                rest = "[" .. cond .. "] " .. rest
+            end
+            rest = rest:gsub(";%s*([^%[%s])", "; [" .. cond .. "] %1")
+            out[#out + 1] = cmd .. " " .. rest
+        end
+    end
+    return out
+end
+-- TwizHeal's fight lines without pressing its macro: its cycle button (casts spells, no macro),
+-- its decurse (Ctrl) and Clearcasting (Shift) lines. nil when TwizHeal has no cycle button yet.
+function NS.CombatHealLines(keyDown)
+    local hb = rawget(_G, "TwizHealButton")
+    if not hb then return nil end
+    NS.WatchHeal()
+    local main = hb:GetAttribute("macrotext1") or ""
+    local cyc = main:match("/click %[combat%] (TwizHealCycle%w+)")
+    if not cyc then return nil end
+    local lines = { "/click [combat,nomod] " .. cyc .. (keyDown and " LeftButton 1" or "") }
+    for _, l in ipairs(NS.WithCond(hb:GetAttribute("*macrotext-Decurse"), "combat,mod:ctrl")) do lines[#lines + 1] = l end
+    for _, l in ipairs(NS.WithCond(hb:GetAttribute("*macrotext-Clearcast"), "combat,mod:shift,nomod:ctrl")) do lines[#lines + 1] = l end
+    return lines
+end
+
+-- when TwizHeal changes its key, refresh ours (we carry copies of its lines)
+local hooked, soon
+function NS.WatchHeal()
+    local hb = rawget(_G, "TwizHealButton")
+    if hooked or not hb or not hooksecurefunc then return end
+    hooked = true
+    hooksecurefunc(hb, "SetAttribute", function(_, k)
+        if k ~= "macrotext1" and k ~= "*macrotext-Decurse" and k ~= "*macrotext-Clearcast" then return end
+        if soon or InCombatLockdown() then return end
+        soon = true
+        C_Timer.After(0.1, function() soon = false; NS.Update() end)
+    end)
+end
+
+-- TwizHeal's out-of-combat heal (its key's own lines, [nocombat] added), without pressing its macro
+function NS.HealLines()
+    local hb = rawget(_G, "TwizHealButton")
+    local main = hb and hb:GetAttribute("macrotext1")
+    if not main or main == "" then return nil end
+    local keep = {}
+    for line in main:gmatch("[^\n]+") do
+        if not line:find("^/click %[combat%]") then keep[#keep + 1] = line end
+    end
+    if #keep == 0 then return nil end
+    return NS.WithCond(table.concat(keep, "\n"), "nocombat")
+end
+
 function NS.CastLine(spell, unit, n)
     unit = Stable(unit)
     local r = NS.RankFor(spell, unit)
@@ -683,9 +742,18 @@ UpdateInner = function()
         -- /click must match the "cast on key down" option, or the heal button ignores it
         local keyDown = GetCVarBool and GetCVarBool("ActionButtonUseKeyDown")
         local target = "TwizHealButton" .. (keyDown and " LeftButton 1" or "")
-        -- in a fight this key presses TwizHeal's key; with Ctrl held, TwizHeal's key decurses
-        -- whoever you hover or target (TwizHeal 1.28.1)
-        if TwizHealButton then lines[#lines + 1] = "/click [combat] " .. target end
+        -- in a fight this key heals like TwizHeal's key; Ctrl decurses, Shift spends Clearcasting.
+        -- 1.7.6: never a macro inside a macro (the game blocks that: "TwizBuff was blocked from
+        -- calling RunMacroText") - click TwizHeal's cycle button directly, and copy its Ctrl /
+        -- Shift lines in here with the modifier on them
+        if TwizHealButton then
+            local healLines = NS.CombatHealLines(keyDown)
+            if healLines then
+                for _, l in ipairs(healLines) do lines[#lines + 1] = l end
+            else
+                lines[#lines + 1] = "/click [combat] " .. target
+            end
+        end
         local track = NS.TrackNeeded()
         if track then
             -- in Cat Form without Track Humanoids: that first
@@ -705,7 +773,10 @@ UpdateInner = function()
             btn.label:SetText(("%s%s %s"):format(near.spell, r and (" (rank " .. (r.rank or "?") .. ")") or "", near.unit == "player" and "you" or (near.name or near.unit)))
             btn:SetAlpha(1)
         elseif heal then
-            lines[#lines + 1] = "/click [nocombat] " .. target
+            -- 1.7.6: TwizHeal's heal lines copied in (not a press of its macro button)
+            local hl = NS.HealLines()
+            if hl then for _, l in ipairs(hl) do lines[#lines + 1] = l end
+            else lines[#lines + 1] = "/click [nocombat] " .. target end
             btn.label:SetText("Heal " .. (heal.unit == "player" and "you" or (heal.name or heal.unit)))
             btn:SetAlpha(1)
         elseif nextCast then

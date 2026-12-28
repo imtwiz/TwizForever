@@ -1177,6 +1177,12 @@ local function Build()
             pb:SetStatusBarTexture("Interface\\Buttons\\WHITE8X8")
             pb:SetMinMaxValues(0, 1); pb:SetValue(0)
             pb.bg = pb:CreateTexture(nil, "BACKGROUND"); pb.bg:SetAllPoints(); pb.bg:SetColorTexture(0.05, 0.05, 0.07, 1)
+            -- 1.32.0: a small % in the middle of each box
+            pb.txt = pb:CreateFontString(nil, "OVERLAY")
+            pb.txt:SetFont(STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF", 7, "OUTLINE")
+            pb.txt:SetPoint("CENTER", pb, "CENTER", 0, 0)
+            pb.txt:SetJustifyH("CENTER")
+            pb.txt:SetTextColor(1, 1, 1, 0.95)
             b[k] = pb
         end
         b.mana:SetStatusBarColor(0.0, 0.44, 0.87)
@@ -1346,6 +1352,18 @@ local POWER_COLOR = { [0] = { 0.0, 0.44, 0.87 }, [1] = { 0.78, 0.25, 0.25 }, [2]
 local MANA_CLASS = { DRUID = true, PRIEST = true, MAGE = true, WARLOCK = true, PALADIN = true, SHAMAN = true, HUNTER = true, EVOKER = true, MONK = false }
 -- mana always (if their class has it, even shapeshifted); their current power too when it isn't mana.
 -- 1.31.0: a druid's row always shows all three - mana | energy | rage - in any form
+-- the box's % - the game works it out when the numbers themselves are hidden from addons
+local function SetPct(pb, unit, ptype)
+    if not (pb and pb.txt) then return end
+    if UnitPowerPercent then
+        local ok, p = pcall(UnitPowerPercent, unit, ptype, false, CurveConstants and CurveConstants.ScaleTo100)
+        if ok and p and pcall(pb.txt.SetFormattedText, pb.txt, "%d%%", p) then return end
+    end
+    local cur, mx = safe(UnitPower(unit, ptype)), safe(UnitPowerMax(unit, ptype))
+    if cur and mx and mx > 0 then pb.txt:SetFormattedText("%d%%", math.floor(cur / mx * 100 + 0.5))
+    else pb.txt:SetText("") end
+end
+NS.SetPowerPct = SetPct
 local function Fill(pb, unit, ptype)
     local c = POWER_COLOR[ptype] or POWER_COLOR[3]
     pb:SetStatusBarColor(c[1], c[2], c[3])
@@ -1356,6 +1374,7 @@ local function Fill(pb, unit, ptype)
     if plain ~= nil and plain <= 0 then mx = (ptype == 0) and 1 or 100 end
     pcall(pb.SetMinMaxValues, pb, 0, mx or 1)
     pcall(pb.SetValue, pb, UnitPower(unit, ptype) or 0)
+    SetPct(pb, unit, ptype)
 end
 local function DrawPower(b, unit)
     local _, class = UnitClass(unit)
@@ -1400,12 +1419,14 @@ local function DrawPower(b, unit)
     if hasMana then
         pcall(b.mana.SetMinMaxValues, b.mana, 0, UnitPowerMax(unit, 0) or 1)
         pcall(b.mana.SetValue, b.mana, UnitPower(unit, 0) or 0)
+        SetPct(b.mana, unit, 0)
     end
     if other then
         local c = POWER_COLOR[other] or POWER_COLOR[3]
         b.power:SetStatusBarColor(c[1], c[2], c[3])
         pcall(b.power.SetMinMaxValues, b.power, 0, UnitPowerMax(unit, other) or 1)
         pcall(b.power.SetValue, b.power, UnitPower(unit, other) or 0)
+        SetPct(b.power, unit, other)
     end
 end
 NS.DrawPower = DrawPower
