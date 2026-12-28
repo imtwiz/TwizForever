@@ -171,8 +171,15 @@ Pump = function()
         local ok, info = pcall(C_AuctionHouse.GetItemKeyInfo, it.itemKey)
         if ok and not info then
             it.keyWaits = (it.keyWaits or 0) + 1
-            queue[#queue + 1] = it
-            C_Timer.After(0.3, Pump)
+            -- 2.34.1: wait near the front, not at the back of the line. A price check Auto Flip is waiting on
+            -- went behind every bag lookup and timed out ("Checking price..." for a minute, then dropped).
+            if it.urgent then
+                table.insert(queue, 1, it)            -- a purchase waits on it: hold the line for a moment
+                C_Timer.After(0.25, Pump)
+            else
+                table.insert(queue, math.min(#queue + 1, 2), it)   -- let one other item go meanwhile
+                if #queue == 1 then C_Timer.After(0.25, Pump) else Pump() end
+            end
             return
         end
     end
@@ -298,7 +305,7 @@ end
 -- max = how many listings to read (25 unless said otherwise)
 function ns.QueueLookup(itemID, itemKey, isCommodity, cb, urgent, max)
     local e = { itemID = itemID, itemKey = itemKey or C_AuctionHouse.MakeItemKey(itemID),
-        isCommodity = isCommodity, priceOnly = true, lookup = cb, max = max, qty = 0, locs = {} }
+        isCommodity = isCommodity, priceOnly = true, lookup = cb, max = max, qty = 0, locs = {}, urgent = urgent }
     if urgent then table.insert(queue, 1, e) else table.insert(queue, e) end
     Pump()
 end

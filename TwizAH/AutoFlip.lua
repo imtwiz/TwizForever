@@ -618,7 +618,11 @@ end
 -- the run: one step ready at a time, one press each
 ------------------------------------------------------------------------
 local function Refresh() if ns.UI then ns.UI.Refresh() end; if ns.UpdateWheelPost then ns.UpdateWheelPost() end end
-local function SetCur(c) cur = c; ns.flipCur = c; Refresh() end
+local function SetCur(c)
+    cur = c; ns.flipCur = c; Refresh()
+    -- 2.34.1: done with one? start checking the next right away instead of on the next half-second tick
+    if not c and ns.flipRun then C_Timer.After(0.05, function() if not cur and ns.FlipStep then ns.FlipStep() end end) end
+end
 local function Skip(key, msg)
     if key then skipped[key] = true; Drop(key) end
     if msg then ns.Print(msg) end

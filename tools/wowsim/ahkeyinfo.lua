@@ -39,3 +39,17 @@ assert(not table.concat(order, ","):find("unloaded"), "searched an item the game
 assert(order[1] == "2589" and order[2] == "4306", "Silk waits for its details, Linen goes first: " .. table.concat(order, ","))
 assert(got[4306] and got[2589], "both still get their prices")
 L("ok")
+-- 2.34.1: a lookup a purchase is waiting on (Auto Flip's price check) isn't sent behind the whole queue
+-- while its details load
+loaded[4306], askedAt[4306] = false, nil
+order = {}; got = {}
+for i = 1, 30 do ns.QueueLookup(2589, C_AuctionHouse.MakeItemKey(2589), true, function() end) end
+local doneAt
+ns.QueueLookup(4306, C_AuctionHouse.MakeItemKey(4306), true, function(r) got[4306] = r; doneAt = doneAt or GetTime() end, true)
+local t0 = GetTime()
+SIM.Advance(60)
+local pos; for i, v in ipairs(order) do if v:match("^4306") then pos = i; break end end
+L(("urgent check searched at position %s, answered after %.1fs"):format(tostring(pos), (doneAt or 999) - t0))
+assert(pos and pos <= 3 and not order[pos]:find("unloaded"), "urgent check goes first once loaded: " .. tostring(pos))
+assert(doneAt and doneAt - t0 < 3, "answered in seconds")
+L("ok2")
