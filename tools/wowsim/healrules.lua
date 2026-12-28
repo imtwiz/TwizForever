@@ -103,6 +103,19 @@ local b1, b2 = TwizHealBar1, TwizHealBar2
 L(("title shown: %s | spell text shown: %s"):format(tostring(TwizHealFrame.title.__shown), tostring(TwizHealFrame.next.__shown)))
 L(("you (cat): mana shown=%s val=%s | energy shown=%s val=%s"):format(tostring(b1.mana.__shown), tostring(b1.mana.__value), tostring(b1.power.__shown), tostring(b1.power.__value)))
 L(("tank (warrior): mana shown=%s | rage shown=%s"):format(tostring(b2.mana.__shown), tostring(b2.power.__shown)))
+-- 1.31.0: a druid always shows mana | energy | rage, in any form
+UnitPower = function(u, t) return t == 0 and 640 or t == 3 and 35 or t == 1 and 20 or 0 end
+for _, form in ipairs({ 3, 0, 1 }) do   -- cat, caster, bear
+  UnitPowerType = function(u) return u == "player" and form or (units[u] and units[u].class == "WARRIOR" and 1 or 0) end
+  SIM.Advance(0.3)
+  assert(b1.mana.__shown and b1.power.__shown and b1.power2.__shown, "druid shows three bars in form " .. form)
+  assert(b1.mana.__value == 640 and b1.power.__value == 35 and b1.power2.__value == 20, ("mana/energy/rage values in form %d: %s %s %s"):format(form, tostring(b1.mana.__value), tostring(b1.power.__value), tostring(b1.power2.__value)))
+end
+L(("you (druid, any form): mana %s | energy %s | rage %s"):format(tostring(b1.mana.__value), tostring(b1.power.__value), tostring(b1.power2.__value)))
+assert(not b2.power2.__shown and b2.power.__shown and not b2.mana.__shown, "the warrior still shows just rage")
+UnitPowerType = function(u) return u == "player" and 3 or (units[u] and units[u].class == "WARRIOR" and 1 or 0) end
+UnitPower = function(u, t) return t == 0 and 640 or 35 end
+SIM.Advance(0.3)
 TwizHeal.db.barH = 24; TwizHeal.Layout()
 L(("layout: window h=%d, row h=%d, health ends %s above bottom"):format(TwizHealFrame:GetHeight(), b1:GetHeight(), tostring(b1.powerH + 1)))
 -- 1.7.0: role icons + status borders

@@ -1172,7 +1172,7 @@ local function Build()
         end
         b.name:SetJustifyH("LEFT")
         -- mana (always, even in cat/bear form) and energy/rage under the health bar
-        for _, k in ipairs({ "mana", "power" }) do
+        for _, k in ipairs({ "mana", "power", "power2" }) do
             local pb = CreateFrame("StatusBar", nil, b)
             pb:SetStatusBarTexture("Interface\\Buttons\\WHITE8X8")
             pb:SetMinMaxValues(0, 1); pb:SetValue(0)
@@ -1344,17 +1344,41 @@ end
 
 local POWER_COLOR = { [0] = { 0.0, 0.44, 0.87 }, [1] = { 0.78, 0.25, 0.25 }, [2] = { 1, 0.5, 0.25 }, [3] = { 1, 0.82, 0 }, [6] = { 0, 0.82, 1 } }
 local MANA_CLASS = { DRUID = true, PRIEST = true, MAGE = true, WARLOCK = true, PALADIN = true, SHAMAN = true, HUNTER = true, EVOKER = true, MONK = false }
--- mana always (if their class has it, even shapeshifted); their current power too when it isn't mana
+-- mana always (if their class has it, even shapeshifted); their current power too when it isn't mana.
+-- 1.31.0: a druid's row always shows all three - mana | energy | rage - in any form
+local function Fill(pb, unit, ptype)
+    local c = POWER_COLOR[ptype] or POWER_COLOR[3]
+    pb:SetStatusBarColor(c[1], c[2], c[3])
+    local mx = safe(UnitPowerMax(unit, ptype))
+    pcall(pb.SetMinMaxValues, pb, 0, (mx and mx > 0) and mx or (ptype == 0 and 1 or 100))
+    pcall(pb.SetValue, pb, safe(UnitPower(unit, ptype)) or 0)
+end
 local function DrawPower(b, unit)
     local _, class = UnitClass(unit)
     local ptype = safe(UnitPowerType and UnitPowerType(unit)) or 0
     local hasMana = MANA_CLASS[class] or ptype == 0
     local other = ptype ~= 0 and ptype or nil
-    local mode = (hasMana and other) and "both" or hasMana and "mana" or other and "power" or "none"
+    local mode = class == "DRUID" and "druid" or (hasMana and other) and "both" or hasMana and "mana" or other and "power" or "none"
     if b.laid ~= mode then
         b.laid = mode
         local ph = b.powerH or 5
-        for _, pb in ipairs({ b.mana, b.power }) do pb:ClearAllPoints(); pb:Hide() end
+        for _, pb in ipairs({ b.mana, b.power, b.power2 }) do if pb then pb:ClearAllPoints(); pb:Hide() end end
+        if mode == "druid" then
+            -- three equal thirds: mana, energy, rage
+            local list = { b.mana, b.power, b.power2 }
+            local w = b:GetWidth() or 0
+            for i, pb in ipairs(list) do
+                if w > 6 then
+                    local third = (w - 2) / 3
+                    pb:SetPoint("BOTTOMLEFT", b, "BOTTOMLEFT", 1 + (i - 1) * third + (i > 1 and 1 or 0), 1)
+                    pb:SetPoint("TOPRIGHT", b, "BOTTOMLEFT", 1 + i * third - (i < 3 and 1 or 0), ph + 1)
+                else
+                    pb:SetPoint("BOTTOMLEFT", b, "BOTTOMLEFT", 1, 1); pb:SetPoint("TOPRIGHT", b, "BOTTOMRIGHT", -1, ph + 1)
+                end
+                pb:Show()
+            end
+            b.laidW = w
+        end
         local function place(pb, l, r)
             pb:SetPoint("BOTTOMLEFT", b, "BOTTOMLEFT", l, 1); pb:SetPoint("TOPRIGHT", b, "BOTTOMRIGHT", r, ph + 1); pb:Show()
         end
@@ -1363,6 +1387,11 @@ local function DrawPower(b, unit)
             b.power:SetPoint("BOTTOMLEFT", b, "BOTTOM", 1, 1); b.power:SetPoint("TOPRIGHT", b, "BOTTOMRIGHT", -1, ph + 1); b.power:Show()
         elseif mode == "mana" then place(b.mana, 1, -1)
         elseif mode == "power" then place(b.power, 1, -1) end
+    end
+    if mode == "druid" then
+        if b.laidW ~= (b:GetWidth() or 0) then b.laid = nil; return DrawPower(b, unit) end   -- the window was resized
+        Fill(b.mana, unit, 0); Fill(b.power, unit, 3); Fill(b.power2, unit, 1)
+        return
     end
     if hasMana then
         pcall(b.mana.SetMinMaxValues, b.mana, 0, UnitPowerMax(unit, 0) or 1)
