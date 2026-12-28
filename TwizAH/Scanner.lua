@@ -164,6 +164,18 @@ Pump = function()
         return
     end
     local it = table.remove(queue, 1)
+    -- 2.32.1: the game's own sell panel reads an item's details when search results for it arrive,
+    -- and errors ("attempt to index local 'itemKeyInfo'") if they aren't loaded yet. Asking for the
+    -- details loads them; search for that item once they're in (up to 3 short waits, then search anyway).
+    if (it.keyWaits or 0) < 3 and C_AuctionHouse.GetItemKeyInfo then
+        local ok, info = pcall(C_AuctionHouse.GetItemKeyInfo, it.itemKey)
+        if ok and not info then
+            it.keyWaits = (it.keyWaits or 0) + 1
+            queue[#queue + 1] = it
+            C_Timer.After(0.3, Pump)
+            return
+        end
+    end
     current = it
     C_AuctionHouse.SendSearchQuery(it.itemKey, it.isCommodity and PRICE_SORT or BUYOUT_SORT, true)
     currentTimer = C_Timer.NewTimer(4, function()
