@@ -107,5 +107,12 @@ SIM.Advance(16)
 ns.StartFullScan = realFS
 assert(scans == 0, "no automatic full scan in the middle of a run")
 ns.StopFlip()
+-- 2.34.0: materials are posted all at once, not in stacks of 20
+ns.S.autoFullScan = false; ns.S.flipMinProfit = 1e9
+ns.FlipDB().lots[tostring(LINEN)] = { id = LINEN, name = "Linen Cloth", q = 60, n = 60, c = 60 * 150, target = 250, vend = 13, exp = 0, t = time(), posts = {} }
+SIM.PutInBags(LINEN, 60); mats(LINEN, { { unit = 230, qty = 60, owner = "B" } })
+ns.FlipScanned(); ns.StartFlip(); SIM.Advance(3)
+assert(ns.flipCur and ns.flipCur.kind == "SELL" and ns.flipCur.qty == 60, "posts all 60 in one go: " .. tostring(ns.flipCur and ns.flipCur.qty))
+ns.StopFlip()
 AuctionHouseFrame.__shown = false; SIM.Fire("AUCTION_HOUSE_CLOSED"); SIM.Advance(1)
 print("OK ahflipsteady")

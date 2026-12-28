@@ -21,7 +21,7 @@ local R = {
     belowWall = 0.85, jump = 1.15,
     dailyShare = 0.20, minDaily = 5, crash = 0.70,
     floorMats = 1.15, floorGear = 1.20,
-    keep = 5, batch = 20,
+    keep = 5,
     fishing = 0.05,          -- opening bid under 5% of the buyout: the buyout isn't a price
     readyFor = 30, quoteFor = 10,
 }
@@ -809,13 +809,20 @@ local function CheckSell(key, lot)
             else lot.hold = floor end
             return SetCur(nil)
         end
-        local n = lot.gear and 1 or math.min(qty, R.batch)
+        -- 2.34.0: materials go up all at once (everything held), not in batches of 20.
+        -- If the deposit for all of them is more than you have room for, it posts the most that fits.
+        local n = lot.gear and 1 or qty
         local d = ns.S.flipHours or 1
         local ok, dep
-        if lot.gear then ok, dep = pcall(C_AuctionHouse.CalculateItemDeposit, locs[1], d, 1)
-        else ok, dep = pcall(C_AuctionHouse.CalculateCommodityDeposit, lot.id, d, n) end
-        dep = ok and dep or ns.S.fallbackDeposit
-        if not DepositFits(dep) then lot.broke = true; return SetCur(nil) end
+        local function Deposit(k)
+            if lot.gear then ok, dep = pcall(C_AuctionHouse.CalculateItemDeposit, locs[1], d, 1)
+            else ok, dep = pcall(C_AuctionHouse.CalculateCommodityDeposit, lot.id, d, k) end
+            dep = ok and dep or ns.S.fallbackDeposit
+            return DepositFits(dep)
+        end
+        local fits = Deposit(n)
+        while not fits and not lot.gear and n > 1 do n = math.floor(n / 2); fits = Deposit(n) end
+        if not fits then lot.broke = true; return SetCur(nil) end
         lot.broke = nil
         c.it = { itemID = lot.id, link = lot.link, qty = n, locs = locs, isCommodity = not lot.gear, vendor = lot.vend or 0, flipKey = key,
             result = { postUnit = price, duration = d, deposit = dep, vendorTotal = (lot.vend or 0) * n,
