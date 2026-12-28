@@ -69,6 +69,8 @@ end
 
 local ns = SIM.LoadAddon(REPO .. "/TwizAH", "TwizAH")
 SIM.Fire("ADDON_LOADED", "TwizAH"); SIM.Fire("PLAYER_LOGIN"); SIM.Advance(1)
+local R0 = { greenLevel = ns.FLIP_RULES.greenLevel, anyGreenNeed = ns.FLIP_RULES.anyGreenNeed }
+ns.FLIP_RULES.greenLevel, ns.FLIP_RULES.anyGreenNeed = 20, 99   -- the original rules: listed suffixes, low level only (2.35.0 widened them)
 -- TwizAH 2.33.1: the Flip list stays steady - no full replan on every gold change, refresh or skip
 ns.S.autoFullScan = false; ns.S.autoScanBags = false
 AuctionHouseFrame.__shown = true
@@ -128,5 +130,19 @@ ns.FlipInvest(20 * G); SIM.money = 30 * G
 ns.FlipScanned(); ns.StartFlip(); SIM.Advance(3)
 assert(ns.flipCur and ns.flipCur.kind == "SELL" and ns.flipCur.qty == 198, "then posts the 198: " .. tostring(ns.flipCur and ns.flipCur.qty))
 ns.StopFlip()
+-- 2.35.0: any green drop when two others list the same item well above it; bought to resell 1c under the next
+ns.FLIP_RULES.greenLevel, ns.FLIP_RULES.anyGreenNeed = R0.greenLevel, R0.anyGreenNeed
+ns.S.flipMinProfit = 300; ns.FlipDB().lots[tostring(LINEN)] = nil; ns.FlipInvest(2 * G); SIM.money = 30 * G
+ns.FlipScanned()
+local got = {}
+for _, d in ipairs(ns.FlipPlan(true)) do if d.kind == "GEAR" then got[d.name] = d end end
+local wh = got["Bandit Vest of the Whale"]
+assert(wh and wh.cost == 8 * S_ and wh.target == 18 * S_ - 1, "Whale vest: 8s, resell at 17s 99c: " .. tostring(wh and wh.target))
+assert(got["Old Vest of the Bear"], "higher-level greens too")
+assert(not got["Bandit Vest of the Tiger"], "the only other one is a fishing buyout: still skipped")
+-- posting gear: 1c under the next one
+local p = ns.FlipSellPrice({ gear = true, target = 1800, c = 800, n = 1 }, { { unit = 1500, qty = 1 }, { unit = 1700, qty = 1 } })
+assert(p == 1499, "posts 1c under the cheapest other: " .. p)
+assert(ns.FlipSellPrice({ gear = true, target = 1800, c = 800, n = 1 }, { { unit = 1400, qty = 1, own = true }, { unit = 1500, qty = 1 } }) == 1400, "doesn't undercut yourself")
 AuctionHouseFrame.__shown = false; SIM.Fire("AUCTION_HOUSE_CLOSED"); SIM.Advance(1)
 print("OK ahflipsteady")

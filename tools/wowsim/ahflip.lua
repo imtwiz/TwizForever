@@ -69,6 +69,8 @@ end
 
 local ns = SIM.LoadAddon(REPO .. "/TwizAH", "TwizAH")
 SIM.Fire("ADDON_LOADED", "TwizAH"); SIM.Fire("PLAYER_LOGIN"); SIM.Advance(1)
+local R0 = { greenLevel = ns.FLIP_RULES.greenLevel, anyGreenNeed = ns.FLIP_RULES.anyGreenNeed }
+ns.FLIP_RULES.greenLevel, ns.FLIP_RULES.anyGreenNeed = 20, 99   -- the original rules: listed suffixes, low level only (2.35.0 widened them)
 ns.S.autoFullScan = false; ns.S.autoScanBags = false; ns.S.wheelPost = true
 
 ------------------------------------------------------------------ the maths
@@ -83,7 +85,7 @@ assert(not ns.FlipGap(E({ 100, 20 }, { 500, 60 }), { ref = 500, norm = 100, capQ
 g = ns.FlipGap(E({ 1, 1 }, { 200, 60 }, { 210, 200 }), o)
 assert(g and g.qty == 1 and g.target == 200, "bait: buy it, don't price off it")
 local p = { x = 2, chance = 0.4, need = 1, vendor = 90, cut = 0.05 }
-assert(ns.FlipPickGear({ { unit = 500 }, { unit = 4000 }, { unit = 4500 } }, nil, p).target == 4000, "gear")
+assert(ns.FlipPickGear({ { unit = 500 }, { unit = 4000 }, { unit = 4500 } }, nil, p).target == 3999, "gear: 1c under the next one")
 assert(not ns.FlipPickGear({ { unit = 500 }, { unit = 4000 } }, nil, p), "one asking price proves nothing")
 assert(ns.FlipPickGear({ { unit = 500 }, { unit = 9000 } }, 2000, p).target == 3000, "capped by the item's other suffixes")
 assert(not ns.FlipPickGear({ { unit = 500 }, { unit = 4000, trap = true }, { unit = 4000, trap = true } }, 2000, p), "fishing buyouts ignored")
@@ -133,7 +135,7 @@ ns.FlipNext(); SIM.Advance(3)
 assert(SIM.bids[1].id == 11 and SIM.bids[1].amount == 5 * S_ and #SIM.bids == 1, "bought exactly that listing")
 local key = VEST .. "|Bandit Vest of the Monkey"
 local v = ns.FlipDB().lots[key]
-assert(v and v.q == 1 and v.c == 5 * S_ and v.target == 40 * S_, "tracked at what it cost (counted once)")
+assert(v and v.q == 1 and v.c == 5 * S_ and v.target == 40 * S_ - 1, "tracked at what it cost (counted once)")
 assert(ns.flipRun.idle and not ns.flipCur, "nothing else worth buying: idle")
 
 ------------------------------------------------------------------ mail, posting
@@ -146,11 +148,11 @@ assert(ns.FlipHolds(VEST, link(VEST, "of the Monkey")) and not ns.FlipHolds(VEST
 gear("of the Monkey", VEST, 1 * S_, 31)
 ns.FlipScanned(); SIM.calls = {}
 SIM.Advance(4)
-assert(ns.flipCur and ns.flipCur.kind == "SELL" and ns.flipCur.price == 40 * S_, "matches the real lowest, not the bait")
+assert(ns.flipCur and ns.flipCur.kind == "SELL" and ns.flipCur.price == 40 * S_ - 1, "matches the real lowest, not the bait")
 assert(count("PostItem") == 0, "doesn't post by itself")
 ns.FlipNext(); SIM.Advance(2)
 assert(count("PostItem") == 1, "posted with one press")
-for _, c in ipairs(SIM.calls) do if c[1] == "PostItem" then assert(c[3] == 1 and c[5] == 40 * S_, "2 hours, 40s") end end
+for _, c in ipairs(SIM.calls) do if c[1] == "PostItem" then assert(c[3] == 1 and c[5] == 40 * S_ - 1, "2 hours, 1c under 40s") end end
 assert(v.q == 0 and #v.posts == 1 and v.n == 1, "listed")
 
 ------------------------------------------------------------------ expired, then sold (chat, then its mail: counted once)
@@ -251,7 +253,7 @@ assert(ns.flipPending == 0, "all read")
 plan = ns.FlipPlan(true)
 local got = {}
 for _, d in ipairs(plan) do got[d.name or d.kind] = d end
-assert(got["Bandit Vest of the Monkey"] and got["Bandit Vest of the Monkey"].target == 40 * S_, "found once loaded")
+assert(got["Bandit Vest of the Monkey"] and got["Bandit Vest of the Monkey"].target == 40 * S_ - 1, "found once loaded")
 assert(got["Bandit Cloak of the Tiger"] and got["Bandit Cloak of the Tiger"].target < 40 * S_, "alone: a cautious price from its other suffixes")
 assert(got.MATS and got.MATS.qty == 8, "10g invested: small lots of trade goods too")
 for _, l in ipairs(ns.FlipWhy()) do L(l) end

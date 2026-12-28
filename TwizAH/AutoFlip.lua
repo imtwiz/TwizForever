@@ -17,7 +17,9 @@ local R = {
     gearChance = 0.40, blueChance = 0.60,
     soloX = 2.5, soloChance = 0.30, soloShare = 0.60, soloNeed = 3,   -- the only one of its suffix: priced from its other suffixes
     testQty = 10, testSellers = 5,                                    -- trade goods whose sell speed isn't learned yet
-    greenLevel = 20, blueLevel = 29,
+    greenLevel = 60, blueLevel = 29,
+    anyGreenX = 1.5, anyGreenChance = 0.5, anyGreenNeed = 2,   -- 2.35.0: any green drop, priced only from listings of that exact item
+    undercut = 1,            -- 2.35.0: gear is posted 1c under the next cheapest listing
     belowWall = 0.85, jump = 1.15,
     dailyShare = 0.20, minDaily = 5, crash = 0.70,
     floorMats = 1.15, floorGear = 1.20,
@@ -211,7 +213,7 @@ function ns.FlipPickGear(same, est, o)
     end
     if #rest < (o.need or 1) then return nil, "alone" end
     if #rest == 1 and not est then return nil, "alone" end        -- one asking price and nothing to check it against
-    local target = rest[1]
+    local target = rest[1] - (solo and 0 or R.undercut)      -- 2.35.0: 1c under the next one
     if est and not solo then target = math.min(target, est * (#rest >= 2 and 3 or 1.5)) end     -- two sellers agreeing count for more
     target = math.floor(target)
     if target < first.unit * x then return nil, "price" end
@@ -248,6 +250,7 @@ function ns.FlipSellPrice(lot, rows)
         i, ignored = skip, n
     end
     local low = others[i] and others[i].unit
+    if low and lot.gear then low = math.max(1, low - R.undercut) end     -- 2.35.0: gear goes up 1c under the next one
     if own and (not low or own <= low) then low = own end
     if not low then return lot.target, ignored end
     -- one lone high asking price isn't the market; two sellers near each other are
@@ -311,19 +314,17 @@ local function GearRules(id, e, list, stage)
         return { x = R.blueX, chance = R.blueChance, need = 3, vendor = info.vendor, cut = ns.S.ahCut }, nil, info
     end
     local suffix = ns.FlipSuffix(e.name)
-    if class ~= 4 or not suffix then return nil, "suffix" end
-    local mult = GOOD[sub] and GOOD[sub][suffix]
-    if not mult and sub ~= CLOTH then return nil, "suffix" end
-    local info
-    if sub == CLOTH then      -- cloaks count as cloth but everyone wears them
-        if not mult and not (GOOD[LEATHER][suffix] or GOOD[MAIL][suffix]) then return nil, "suffix" end
-        info = Info(id, e.link)
-        if not info then return nil, "loading" end
-        if info.equip == "INVTYPE_CLOAK" then mult = mult or GOOD[LEATHER][suffix] or GOOD[MAIL][suffix] end
-        if not mult then return nil, "suffix" end
-    else
-        info = Info(id, e.link)
-        if not info then return nil, "loading" end
+    local mult = class == 4 and suffix and GOOD[sub] and GOOD[sub][suffix]
+    local info = Info(id, e.link)
+    if not info then return nil, "loading" end
+    if not mult and class == 4 and sub == CLOTH and suffix and info.equip == "INVTYPE_CLOAK" then   -- everyone wears cloaks
+        mult = GOOD[LEATHER][suffix] or GOOD[MAIL][suffix]
+    end
+    if not mult then
+        -- 2.35.0: any other green drop (weapons too): bought only when at least two others list the very same
+        -- item well above it, and resold 1c under the next one
+        if info.level > R.greenLevel then return nil, "level" end
+        return { x = R.anyGreenX, chance = R.anyGreenChance, need = R.anyGreenNeed, vendor = info.vendor, cut = ns.S.ahCut }, nil, info
     end
     if info.level > R.greenLevel then return nil, "level" end
     local base, nBase = BaseValue(list, e.name)
