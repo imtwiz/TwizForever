@@ -11,10 +11,8 @@ local ADDON, ns = ...
 local GOLD = 10000
 local R = {
     stage2 = 100 * GOLD, stage3 = 200 * GOLD,
-    itemShare = 0.10, itemShareSmall = 0.20, small = 5 * GOLD,   -- most of your worth in one item
-    reserve = 0.10,          -- always kept back (deposits, repairs)
-    tied = 0.60,             -- most of your worth in flips at once
-    runShare = 0.50,         -- most one run spends when you haven't set a max
+    itemShare = 0.10, itemShareSmall = 0.20, small = 5 * GOLD,   -- most of the pot in one item
+    deposits = 0.05,         -- of your investment, kept back to pay AH deposits
     gearX = 2, blueX = 2,    -- gear must resell for at least twice its price
     gearChance = 0.40, blueChance = 0.60,
     greenLevel = 20, blueLevel = 29,
@@ -87,24 +85,51 @@ local skipped, bad, live, nextCheck = {}, {}, {}, {}
 local planCache, planAt
 local needInfo
 
-local function Tied()
-    local t = 0
-    for _, lot in pairs(DB().lots) do t = t + lot.c end
-    return t
+-- 2.32.0: you say how much gold Auto Flip may use. It never has more of your own gold out than that:
+--   pot  = what you put in + profit made since - losses, lost deposits and items you released
+--   used = what the flips you hold cost + deposits out on the AH
+local function Used()
+    local t, dep = 0, 0
+    for _, lot in pairs(DB().lots) do
+        t = t + lot.c
+        for _, p in ipairs(lot.posts) do dep = dep + (p.d or 0) end
+    end
+    return t, dep
 end
-function ns.FlipWorth() return GetMoney() + Tied() end
-function ns.FlipStage(worth)
-    worth = worth or ns.FlipWorth()
-    return worth >= R.stage3 and 3 or worth >= R.stage2 and 2 or 1
+function ns.FlipPot()
+    local db = DB()
+    local invest = db.invest or 0
+    if invest <= 0 then return 0, 0 end
+    return math.max(0, math.floor(invest + db.stats.profit - (db.base or 0) - (db.out or 0))), invest
+end
+-- entering an amount (again) starts the count fresh
+function ns.FlipInvest(copper)
+    local db = DB()
+    db.invest, db.base, db.out = math.max(0, copper or 0), db.stats.profit, 0
+    planCache = nil
+end
+function ns.FlipWorth() return GetMoney() + (Used()) end
+function ns.FlipStage(pot)
+    pot = pot or ns.FlipPot()
+    return pot >= R.stage3 and 3 or pot >= R.stage2 and 2 or 1
 end
 
 -- how much the next purchase may cost, and the most to hold in one item
 function ns.FlipBudget()
-    local money, tied = GetMoney(), Tied()
-    local worth = money + tied
-    local cap = (ns.S.flipMaxSpend or 0) > 0 and ns.S.flipMaxSpend or math.floor(worth * R.runShare)
-    local free = math.min(money - math.max(500, worth * R.reserve), cap - (ns.flipRun and ns.flipRun.spent or 0), worth * R.tied - tied)
-    return math.max(0, math.floor(free)), math.floor(worth * (worth < R.small and R.itemShareSmall or R.itemShare)), cap
+    local money = GetMoney()
+    local pot, invest = ns.FlipPot()
+    local held, dep = Used()
+    local used = held + math.max(dep, pot * R.deposits)
+    -- your own gold first; profit goes back in only while your bags keep at least what you invested
+    local own = math.max(0, math.min(invest, pot) - used)
+    local all = math.max(0, pot - used)
+    local free = math.min(money, math.max(own, math.min(all, money - invest)))
+    return math.max(0, math.floor(free)), math.floor(pot * (pot < R.small and R.itemShareSmall or R.itemShare))
+end
+-- may this deposit still be paid out of the pot?
+local function DepositFits(dep)
+    local held, out = Used()
+    return dep <= GetMoney() and held + out + dep <= ns.FlipPot()
 end
 
 local function Invalidate() planCache = nil end
@@ -456,7 +481,13 @@ end
 function ns.FlipForget(all)
     local lots, n = DB().lots, 0
     for key, lot in pairs(lots) do
-        if all or time() - (lot.t or 0) > 31 * 86400 then lots[key] = nil; n = n + 1 end
+        if all or time() - (lot.t or 0) > 31 * 86400 then
+            -- that gold is still spent: it doesn't free room to invest more
+            local dep = 0
+            for _, p in ipairs(lot.posts) do dep = dep + (p.d or 0) end
+            DB().out = (DB().out or 0) + lot.c + dep
+            lots[key] = nil; n = n + 1
+        end
     end
     Invalidate()
     return n
@@ -613,7 +644,8 @@ local function CheckSell(key, lot)
         if lot.gear then ok, dep = pcall(C_AuctionHouse.CalculateItemDeposit, locs[1], d, 1)
         else ok, dep = pcall(C_AuctionHouse.CalculateCommodityDeposit, lot.id, d, n) end
         dep = ok and dep or ns.S.fallbackDeposit
-        if dep > GetMoney() then return SetCur(nil) end
+        if not DepositFits(dep) then lot.broke = true; return SetCur(nil) end
+        lot.broke = nil
         c.it = { itemID = lot.id, link = lot.link, qty = n, locs = locs, isCommodity = not lot.gear, vendor = lot.vend or 0, flipKey = key,
             result = { postUnit = price, duration = d, deposit = dep, vendorTotal = (lot.vend or 0) * n,
                 netIfSold = math.floor(price * n * (1 - ns.S.ahCut)) } }
@@ -668,13 +700,18 @@ end
 function ns.StartFlip()
     if not ns.ahOpen then ns.Print("Open the Auction House first."); return end
     if ns.flipRun then return end
+    if select(2, ns.FlipPot()) <= 0 then
+        ns.Print("How much may Auto Flip use? Type it in the Invest box on the Flip tab (10 = 10g) and press Enter, or /dw flip invest 10g.")
+        ns.UI.Show(); ns.UI.SetTab("FLIP")
+        return
+    end
     if OtherPurchase() then ns.Print("Finish or cancel the purchase you've started first."); return end
     wipe(skipped); wipe(nextCheck); Invalidate()
     ns.FlipForget(false)
     ns.flipRun = { spent = 0, buys = 0, posts = 0, idle = false }
-    local _, perItem, cap = ns.FlipBudget()
-    ns.Print(("Auto Flip is on: at most %s this run and %s in one item. Each click%s does the next buy or post; Stop ends it."):format(
-        ns.Money(cap), ns.Money(perItem), ns.S.wheelPost and ", key press or mouse-wheel notch" or " or key press"))
+    local _, perItem = ns.FlipBudget()
+    ns.Print(("Auto Flip is on: it uses at most %s, and %s in one item. Each click%s does the next buy or post; Stop ends it."):format(
+        ns.Money((ns.FlipPot())), ns.Money(perItem), ns.S.wheelPost and ", key press or mouse-wheel notch" or " or key press"))
     Step(); Refresh()
 end
 
@@ -702,7 +739,11 @@ function ns.FlipNext()
         SetCur(nil)
         return ns.Post(c.it)
     end
-    if c.price > GetMoney() then return Skip(c.key, "Not enough gold for " .. Label(c.d) .. ".") end
+    -- the last word on your limit, with the exact price about to be paid
+    if c.price > (ns.FlipBudget()) then
+        if c.stage == "confirm" then pcall(C_AuctionHouse.CancelCommoditiesPurchase) end
+        return Skip(c.key, Label(c.d) .. " costs more than Auto Flip may still use - skipped.")
+    end
     if c.commodity and c.stage == "ready" then
         c.stage, c.at = "quote", GetTime()
         C_AuctionHouse.StartCommoditiesPurchase(c.d.itemID, c.d.qty)
@@ -751,9 +792,10 @@ function ns.FlipRows()
             local have = math.min(InBags(lot), lot.q)
             local r = CopyTable(base)
             r.qty = lot.q
-            r.act = lot.vendor and "VENDOR" or have == 0 and "MAIL" or lot.hold and "HOLD" or "SELL"
+            r.act = lot.vendor and "VENDOR" or have == 0 and "MAIL" or (lot.hold or lot.broke) and "HOLD" or "SELL"
             r.target = lot.vendor and lot.vend or lot.low or lot.target
             r.why = lot.vendor and "Worth more at a vendor than on the AH." or have == 0 and "Collect it from your mailbox (or it's in your bank)."
+                or lot.broke and "Its deposit would go over what you invested. It waits until something sells."
                 or lot.hold and ("Others sell it for %s. Posting waits for %s, so you don't sell at a loss."):format(ns.Money(lot.low), ns.Money(lot.hold))
                 or "Ready to post."
             r.profit = (r.target * (lot.vendor and 1 or 1 - ns.S.ahCut) - r.price) * r.qty
@@ -826,22 +868,28 @@ table.insert(ns.UI_RegisterLater, function(UI)
         onClick = function(r) if ns.OpenItemPage then ns.OpenItemPage({ itemID = r.itemID, link = r.link, note = r.why }) end end,
         stats = function()
             local s, worth = DB().stats, ns.FlipWorth()
-            return { { "STAGE", ("%d of 3"):format(ns.FlipStage(worth)), "blue" },
-                { "WORTH", ("%s / %dg"):format(ns.Money(math.floor(worth / 100) * 100), math.floor((ns.S.flipGoal or 0) / GOLD)), "gold" },
+            local pot, invest = ns.FlipPot()
+            local held, dep = Used()
+            local function Short(c) return ns.Money(c >= 100 and math.floor(c / 100) * 100 or c) end
+            return { { "STAGE", ("%d of 3"):format(ns.FlipStage(pot)), "blue" },
+                { "INVESTED", invest > 0 and ns.Money(invest) or "not set", "gold" },
+                { "IN USE", ("%s of %s"):format(Short(held + dep), Short(pot)) },
+                { "GOAL", ("%d / %dg"):format(math.floor(worth / GOLD), math.floor((ns.S.flipGoal or 0) / GOLD)) },
                 { "PROFIT", ns.Money(s.profit), s.profit >= 0 and "green" or nil } }
         end,
         summary = function()
             local text
-            if not ns.rawScan then text = "Run a full AH scan to find flips."
+            if select(2, ns.FlipPot()) <= 0 then return "", "Type how much gold Auto Flip may use in the Invest box (10 = 10g) and press Enter."
+            elseif not ns.rawScan then text = "Run a full AH scan to find flips."
             elseif cur and cur.kind == "BUY" then text = cur.d.why
             elseif cur and cur.kind == "SELL" and (cur.ignored or 0) > 0 then text = ("Ignoring %d cheap bait unit%s."):format(cur.ignored, cur.ignored == 1 and "" or "s")
             elseif ns.flipRun and ns.flipRun.idle then text = "All caught up. It checks again after the next full scan."
             elseif ns.FlipStage() >= 2 and ns.RatesSummary() == 0 then text = "Materials join once sell speeds are learned (3 full scans, 15 minutes apart)."
             else text = "Each click buys or posts one thing." end
             if cur then return "", text end      -- one line: what the waiting step is about
-            local free, perItem, cap = ns.FlipBudget()
+            local free, perItem = ns.FlipBudget()
             local left = ns.FullScanCooldownLeft()
-            text = ("%s   |   can spend %s now, %s per item, %s per run   |   %s%s"):format(text, ns.Money(free), ns.Money(perItem), ns.Money(cap),
+            text = ("%s   |   can spend %s now, %s per item   |   %s%s"):format(text, ns.Money(free), ns.Money(perItem),
                 left > 0 and ("next scan %d:%02d"):format(left / 60, left % 60) or "scan ready", PrimeTime() and "   |   busiest hours now" or "")
             return "", text
         end,
@@ -865,7 +913,7 @@ table.insert(ns.UI_RegisterLater, function(UI)
         },
         build = function(frame, after)
             local label = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-            label:SetText("Max")
+            label:SetText("Invest")
             label:SetTextColor(unpack(ns.Skin.C.muted))
             label:SetPoint("LEFT", after, "RIGHT", 10, 0)
             local box = CreateFrame("EditBox", nil, frame, "BackdropTemplate")
@@ -876,16 +924,16 @@ table.insert(ns.UI_RegisterLater, function(UI)
             box:SetFontObject("GameFontHighlightSmall")
             box:SetTextInsets(6, 6, 0, 0)
             local function Show()
-                local c = ns.S.flipMaxSpend or 0
+                local c = DB().invest or 0
                 local g, s = math.floor(c / GOLD), math.floor(c % GOLD / 100)
-                box:SetText(c <= 0 and "auto" or (g > 0 and g .. "g" or "") .. ((s > 0 or g == 0) and s .. "s" or ""))
+                box:SetText(c <= 0 and "" or (g > 0 and g .. "g" or "") .. ((s > 0 or g == 0) and s .. "s" or ""))
             end
-            box:SetScript("OnEnterPressed", function(self) ns.FlipCommand("spend " .. (self:GetText() or "")); self:ClearFocus(); Show() end)
+            box:SetScript("OnEnterPressed", function(self) ns.FlipCommand("invest " .. (self:GetText() or "")); self:ClearFocus(); Show() end)
             box:SetScript("OnEscapePressed", function(self) self:ClearFocus(); Show() end)
             box:SetScript("OnEditFocusLost", Show)
             box:SetScript("OnShow", Show)
             Show()
-            ns.Skin.Tip(box, "Max spend per run", "The most Auto Flip spends between Start and Stop. Type gold (5, 5g, 2g50s) and press Enter. auto = half of what you're worth.")
+            ns.Skin.Tip(box, "How much to invest", "The most of your own gold Auto Flip may use. Type gold (10, 10g, 2g50s) and press Enter. Profits are put back in while your bags hold at least this much; losses are never topped up from your other gold. Typing an amount again starts the count fresh.")
             return { label, box }
         end,
     })
@@ -905,11 +953,18 @@ function ns.FlipCommand(rest)
     elseif cmd == "start" then ns.StartFlip()
     elseif cmd == "stop" then ns.StopFlip()
     elseif cmd == "next" then ns.FlipNext()
-    elseif cmd == "spend" then
-        local v = arg == "auto" and 0 or Gold(arg)
-        if not v then return ns.Print("Type gold like 5, 5g or 2g50s, or auto.") end
-        S.flipMaxSpend = v
-        ns.Print("Auto Flip: max spend per run " .. (v > 0 and ns.Money(v) or "auto (half of what you're worth)"))
+    elseif cmd == "invest" then
+        if arg == "" and ns.FlipPot then
+            local pot, invest = ns.FlipPot()
+            return ns.Print(invest > 0 and ("Auto Flip: you invested %s; with profits and losses it may use %s."):format(ns.Money(invest), ns.Money(pot))
+                or "Auto Flip: no amount set yet. /dw flip invest 10g")
+        end
+        local v = (arg == "none" or arg == "off") and 0 or Gold(arg)
+        if not v then return ns.Print("Type gold like 10, 10g or 2g50s.") end
+        ns.FlipInvest(v)
+        if v <= 0 and ns.flipRun then ns.StopFlip() end
+        ns.Print(v > 0 and ("Auto Flip may use %s of your gold, never more. Profits are put back in while your bags hold at least that much."):format(ns.Money(v))
+            or "Auto Flip: no gold to invest. It won't start until you set an amount.")
     elseif cmd == "hours" then
         local d = ({ ["2"] = 1, ["8"] = 2 })[arg]
         if not d then return ns.Print("Auto Flip posts for 2 or 8 hours: /dw flip hours 2, or 8 for overnight.") end
@@ -923,7 +978,7 @@ function ns.FlipCommand(rest)
         local n = ns.FlipForget(true)
         ns.Print(("Auto Flip forgot %d item%s. Post All and auto-vendor treat them as usual again."):format(n, n == 1 and "" or "s"))
     else
-        ns.Print("/dw flip start | stop | next | spend 5g | hours 2 or 8 | minprofit 3s | goal 1000g | forget")
+        ns.Print("/dw flip start | stop | next | invest 10g | hours 2 or 8 | minprofit 3s | goal 1000g | forget")
     end
     Invalidate(); ns.UI.Refresh()
 end

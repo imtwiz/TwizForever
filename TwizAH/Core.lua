@@ -44,8 +44,7 @@ ns.DEFAULTS = {
     replaceAH        = true,           -- 2.13.0: TwizAH replaces the AH window (Default AH button switches back)
     freshMinutes     = 30,             -- auto-vendor only trusts AH prices this recent
     tooltip          = true,
-    flipMaxSpend     = 0,              -- 2.31.0: copper: the most one Auto Flip run spends (0 = half of what you're worth)
-    flipHours        = 1,              -- Auto Flip listing length: 1 = 2h, 2 = 8h
+    flipHours        = 1,              -- 2.31.0: Auto Flip listing length: 1 = 2h, 2 = 8h
     flipMinProfit    = 300,            -- copper: smallest Auto Flip profit worth a click (3s)
     flipGoal         = 10000000,       -- copper: the goal shown on the Flip tab (1000g)
     wheelPost        = true,
@@ -595,7 +594,7 @@ local HELP = {
     "/dw buypicked - Buy Supplies for only the crafts you picked on the Craft tab (click rows to pick; bindable)",
     "/dw recipes - cheapest recipes you are missing; /dw recipemax 10g sets the most Buy All spends (reset clears spent)",
     "/dw autolearn on|off - learn recipes in your bags by themselves (Learn button as backup)",
-    "/dw flip - Auto Flip: finds flips, checks them live, one press per buy or post; start, stop, spend 5g, hours 2|8, forget",
+    "/dw flip - Auto Flip: finds flips, checks them live, one press per buy or post; invest 10g, start, stop, hours 2|8, forget",
     "/dw postall - post everything worth posting, one item per press",
     "/dw wheel on|off - spin the mouse wheel at the AH to post everything (on by default)",
     "/dw postbest, /dw postmarginal - post the next item (bind keys in Options > Keybindings > AddOns)",

@@ -30,6 +30,7 @@ for i, k in ipairs({ "vendor", "hold", "x", "y" }) do
     ns.FlipDB().lots["f" .. i] = { id = 100000 + i * 5, name = "Exceptionally Long Item Name Of The Bear", gear = true, q = i % 2, n = 5, c = 123456789, target = 98765432, vend = 1234567,
         [k] = k == "vendor" and true or 98765432, low = 87654321, exp = 1, t = time(), posts = {} }
 end
+ns.FlipInvest(1234567)
 ns.flipRun = { spent = 0, buys = 0, posts = 0 }
 ns.owned = { { status = "CHECK", unit = 1234567, qty = 2, itemID = 100007, link = "[Item 100007]" } }
 CheapUpgrades = { GetSpec = function() return { key = "CAT" } end, GetBudget = function() return 250000 end, results = {

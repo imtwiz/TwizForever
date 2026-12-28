@@ -101,11 +101,14 @@ AuctionHouseFrame.__shown = true
 SIM.Fire("AUCTION_HOUSE_SHOW"); SIM.Advance(6)
 ns.UI.SetTab("FLIP"); SIM.Advance(1)
 SlashCmdList.DEPOSITWISE("fullscan"); SIM.Advance(10)
-local plan = ns.FlipPlan(true)
+assert(#ns.FlipPlan(true) == 0, "no amount set: buys nothing"); ns.FlipInvest(2 * G)
+local plan = ns.FlipPlan(true); ns.FlipInvest(0)
 for _, d in ipairs(plan) do L(("plan %s %s x%d %d -> %d"):format(d.kind, d.name or d.itemID, d.qty, d.cost, d.target)) end
 assert(#plan == 2 and plan[1].kind == "VENDOR" and plan[1].qty == 3 and plan[2].name == "Bandit Vest of the Monkey", "plan: below-vendor first, then the Monkey vest; nothing else")
 local function count(n) local c = 0; for _, x in ipairs(SIM.calls) do if x[1] == n then c = c + 1 end end; return c end
 SIM.calls = {}
+ns.FlipNext(); assert(not ns.flipRun, "won't start until you say how much")
+ns.FlipInvest(2 * G)
 SIM.Advance(30)
 assert(count("PlaceBid") + count("StartCommoditiesPurchase") == 0, "does nothing before you start it")
 ns.FlipNext(); SIM.Advance(20)
@@ -204,7 +207,7 @@ bySuffix = true
 ------------------------------------------------------------------ stage 2: materials, once sell speed is known
 ns.StopFlip()
 SIM.money = 150 * G
-ns.FlipForget(true)
+ns.FlipForget(true); ns.FlipInvest(150 * G)
 mats(LINEN, { { unit = 100, qty = 20, owner = "A" }, { unit = 200, qty = 60, owner = "B" }, { unit = 210, qty = 200, owner = "C" }, { unit = 220, qty = 50, owner = "D" }, { unit = 230, qty = 50, owner = "E" }, { unit = 240, qty = 50, owner = "F" } })
 SIM.ah[TOOTH] = nil; SIM.ah[VEST].listings = {}
 ns.db.lastFullScan = 0; SlashCmdList.DEPOSITWISE("fullscan"); SIM.Advance(10)
@@ -221,9 +224,29 @@ mats(LINEN, { { unit = 200, qty = 60, owner = "B" } })       -- sniped before th
 SIM.Advance(0.1); SIM.Fire("COMMODITY_PRICE_UPDATED", 200, 4000); SIM.Advance(1)
 assert(count("ConfirmCommoditiesPurchase") == 0 and not ns.flipCur, "price jumped: cancelled")
 ------------------------------------------------------------------ limits, wheel, vendor
-SlashCmdList.DEPOSITWISE("flip spend 5g"); assert(ns.S.flipMaxSpend == 5 * G and select(1, ns.FlipBudget()) == 5 * G, "max spend")
+ns.StopFlip(); ns.FlipForget(true)
+local D = ns.FlipDB()
+local function free() return (ns.FlipBudget()) end
+local function lotOf(c, d) return { id = SLOW, name = "Mageweave Cloth", q = 1, n = 1, c = c, target = c * 2, vend = 1, exp = 0, t = time(), posts = d and { { q = 1, u = 1, d = d, t = 0 } } or {} } end
+SIM.money = 100 * G
+SlashCmdList.DEPOSITWISE("flip invest 10g")
+assert(D.invest == 10 * G and free() == 9.5 * G, "10g of 100g, 5% of it kept for deposits")
+D.lots.x = lotOf(8 * G); assert(free() == 1.5 * G, "what's out counts")
+D.lots.x = lotOf(8 * G, 1 * G); assert(free() == 1 * G, "deposits count too")
+D.lots.x = lotOf(12 * G); assert(free() == 0, "over: nothing")
+ns.FlipForget(true); assert(free() == 0, "releasing flips doesn't free more of your gold")
+SlashCmdList.DEPOSITWISE("flip invest 10")
+D.stats.profit = D.stats.profit + 10 * G
+assert(free() == 19 * G, "profit goes back in: bags stay over 10g")
+SIM.money = 14 * G; assert(free() == 9 * G, "with 14g in your bags only your own 10g is used (less the deposit share)")
+D.lots.x = lotOf(9 * G); SIM.money = 14 * G; assert(free() == 4 * G, "bags never go under the 10g for profit's sake")
+SIM.money = 9 * G; assert(free() == 0, "bags already under: no profit reinvested")
+D.lots.x = nil; SIM.money = 100 * G
+D.stats.profit = D.stats.profit - 13 * G; assert(free() == math.floor(7 * G * 0.95), "a 3g loss leaves 7g: never topped up")
+SlashCmdList.DEPOSITWISE("flip invest 10g"); assert(free() == 9.5 * G, "typed again: fresh")
+SlashCmdList.DEPOSITWISE("flip invest abc"); assert(D.invest == 10 * G, "nonsense changes nothing")
+SIM.money = 300; assert(free() <= 300); SIM.money = 150 * G
 SlashCmdList.DEPOSITWISE("flip hours 8"); assert(ns.S.flipHours == 2)
-SIM.money = 300; assert(ns.FlipBudget() == 0, "keeps a reserve"); SIM.money = 150 * G
 ns.StopFlip()
 ns.FlipDB().lots[tostring(TOOTH)] = { id = TOOTH, name = "Shiny Tooth", q = 3, n = 3, c = 300, target = 500, vend = 500, vendor = true, toVendor = true, exp = 0, t = time(), posts = {} }
 ns.S.autoVendor = false

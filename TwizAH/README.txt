@@ -92,11 +92,16 @@ USE
     Decides what to buy, how many, and what to resell it for. You press once
     per purchase or post (button, mouse wheel, or a key: Options > Keybindings >
     AddOns > TwizAH > Auto Flip). Materials take a second press to confirm.
-      1. Run a full scan, then click Start Auto Flip.
+      1. Type how much gold it may use in the Invest box (10 = 10g), press
+         Enter, run a full scan, then click Start Auto Flip.
       2. Keep pressing. It sells what you hold first, then buys. Each item is
          looked up live just before it asks you.
       3. Collect your mail, come back to the AH and press again to post.
-    What it buys depends on what you're worth (gold + flips you hold):
+    Your investment (new in 2.32): it never has more of your own gold out than
+    you typed, deposits included. Profits are put back in only while your bags
+    hold at least that amount. Losses shrink what it may use; they're never
+    topped up. Typing an amount again starts the count fresh.
+    What it buys depends on that amount plus profits:
       Any amount  - anything listed below what a vendor pays
       Under 100g  - green armor up to level 20 with suffixes that sell, at half
                     or less of the next price for that same suffix.
@@ -106,15 +111,14 @@ USE
                     units are listed at (needs learned sell speeds: 3 full
                     scans, 15 minutes apart)
       From 200g   - also blues up to level 29
-    Limits: 10% of your worth in one item (20% under 5g), 60% in flips at once,
-    half per run (Max box to change), 10% always kept back, a fifth of a day's
-    sales, 5 of the same gear.
+    Limits: 10% of it in one item (20% under 5g), 5% kept for deposits, a fifth
+    of a day's sales, 5 of the same gear.
     Selling: 2h by default, matches the lowest real price, skips one or two
     cheap units, and never posts under what you paid + 15% (gear 20%) or what
     a vendor nets you. "Hold" = the market is under that right now.
     "Vendor it" = worth more at a vendor.
     Post All and auto-vendor leave your flips alone. /dw flip forget releases them.
-    /dw flip start | stop | next | spend 5g | hours 2 or 8 | minprofit 3s | goal 1000g
+    /dw flip start | stop | next | invest 10g | hours 2 or 8 | minprofit 3s | goal 1000g
 
 WHAT'S NEW IN 2.4.9
   - Recipes in your bank are remembered: every time you open the bank,
