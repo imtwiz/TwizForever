@@ -7,11 +7,11 @@ src = src:sub(1, cut - 1) .. [==[
 SIM.cc = false
 SIM.wgCD = false
 C_UnitAuras.GetPlayerAuraBySpellID = function(id) if id == 16870 and SIM.cc then return { name = "Clearcasting", spellId = 16870 } end end
-local known = { ["Wild Growth"] = 48438 }
+local known = { ["Wild Growth"] = 48438, ["Remove Curse"] = 2782, ["Abolish Poison"] = 2893, ["Cure Poison"] = 8946 }
 local gsi = C_Spell and C_Spell.GetSpellInfo
 C_Spell.GetSpellInfo = function(n) if known[n] then return { name = n, spellID = known[n] } end return gsi and gsi(n) end
 local ips = IsPlayerSpell
-IsPlayerSpell = function(id) if id == 48438 then return true end return ips and ips(id) end
+IsPlayerSpell = function(id) if id == 48438 or id == 2782 or id == 2893 or id == 8946 then return true end return ips and ips(id) end
 local gcd = C_Spell.GetSpellCooldown
 C_Spell.GetSpellCooldown = function(n) if n == "Wild Growth" and SIM.wgCD then return { startTime = GetTime(), duration = 6, isEnabled = true } end return gcd and gcd(n) or { startTime = 0, duration = 0, isEnabled = true } end
 SIM.warnings = {}
@@ -65,6 +65,17 @@ for l in bm2:gmatch("[^\n]+") do L("buff key: " .. l) end
 assert(not bm2:find("/click [^\n]*TwizHealButton"), "no click of TwizHeal macro button:\n" .. bm2)
 assert(bm2:find("/click %[combat,nomod%] TwizHealCycle"), "plain press in a fight: the cycle button")
 assert(bm2:find("%[combat,mod:shift,nomod:ctrl,@mouseover,help,nodead%]") and bm2:find("Wild Growth"), "Shift: Clearcasting lines")
+-- TwizBuff 1.8.0: in a fight the plain press tries a cure first (hovered, you, party), then heals
+local cureAt = bm2:find("/cast %[combat,nomod,@player%]Remove Curse")
+local healAt = bm2:find("/click %[combat,nomod%] TwizHealCycle")
+assert(cureAt and healAt and cureAt < healAt, "plain press: cure before the heal:\n" .. bm2)
+assert(bm2:find("%[combat,nomod,@party4%]Remove Curse") and bm2:find("%[combat,nomod,@player%]Cure Poison"), "you and the whole party, curses and poisons")
+assert(not bm2:find("nomod[^\n]*Abolish"), "never Abolish Poison there (it would cast on anyone)")
+assert(bm2:find("TwizBuff_Quiet") and bm2:find("TwizBuff_Loud"), "no Nothing to dispel spam")
+assert(#bm2 < 1024, "fits a macro button: " .. #bm2 .. "\n" .. bm2)
+SlashCmdList.TWIZBUFF("combatcure off"); SIM.Advance(0.3)
+assert(not tostring(TwizBuffButton:GetAttribute("macrotext")):find("combat,nomod,@player"), "can be turned off")
+SlashCmdList.TWIZBUFF("combatcure on"); SIM.Advance(0.3)
 -- TwizHeal changing its key refreshes TwizBuff's copy right away
 units.party1.hp = 1999; SIM.hots.party1 = {}; SIM.Advance(0.5)
 units.party2 = units.party2 or units.party1

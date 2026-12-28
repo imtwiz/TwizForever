@@ -14,7 +14,7 @@
 local ADDON, NS = ...
 TwizBuff = NS
 
-local DEFAULTS = { shown = true, wheel = true, shadowProt = false, thorns = true, hideWhenDone = true, minGroup = 3, strangers = true, skipPvP = false, nearest = false }
+local DEFAULTS = { shown = true, wheel = true, shadowProt = false, thorns = true, hideWhenDone = true, minGroup = 3, strangers = true, skipPvP = false, nearest = false, combatCure = true }
 
 -- names: what to cast; also = auras that already count (group versions, greater blessings)
 -- mana = only for people who use mana; group = group version (needs a reagent)
@@ -472,6 +472,43 @@ function NS.WithCond(text, cond)
 end
 -- TwizHeal's fight lines without pressing its macro: its cycle button (casts spells, no macro),
 -- its decurse (Ctrl) and Clearcasting (Shift) lines. nil when TwizHeal has no cycle button yet.
+-- 1.8.0: in a fight the plain press cures first. The game hides debuffs from addons in combat and the
+-- key can't change mid-fight, so it simply tries your cure on you, then your party:
+-- with nothing to remove a cure fails on the spot (no cooldown) and the next one is tried; if none
+-- lands, the heal goes out. (Hover cures: Ctrl, when this is off.) Cure Poison / Cure Disease here, never Abolish (that one casts on anyone).
+-- The "Nothing to dispel" messages are hidden for that press. /tb combatcure turns it off.
+-- hide / bring back the red error text around the cure tries
+function TwizBuff_Quiet() if UIErrorsFrame then UIErrorsFrame:Hide() end end
+function TwizBuff_Loud() if UIErrorsFrame then UIErrorsFrame:Clear(); UIErrorsFrame:Show() end end
+function NS.CombatCureLines()
+    local out = {}
+    if db.dispel == false or db.combatCure == false then return out end
+    local can = DISPELS[select(2, UnitClass("player"))]
+    if not can then return out end
+    local kinds = {}
+    for k in pairs(can) do kinds[#kinds + 1] = k end
+    table.sort(kinds, function(a, b) return DISPEL_ORDER[a] < DISPEL_ORDER[b] end)
+    local spells, seen = {}, {}
+    for _, kind in ipairs(kinds) do
+        for _, n in ipairs(can[kind]) do
+            if n ~= ABOLISH[kind] and Known(n) then
+                if not seen[n] then seen[n] = true; spells[#spells + 1] = n end
+                break
+            end
+        end
+    end
+    if #spells == 0 then return out end
+    -- you and your party (in a raid: your own group); Ctrl-free, so it has to fit one macro with the heal
+    local units = { "player", "party1", "party2", "party3", "party4" }
+    out[1] = "/run TwizBuff_Quiet()"
+    for _, sp in ipairs(spells) do
+        for _, u in ipairs(units) do
+            out[#out + 1] = ("/cast [combat,nomod,@%s]%s"):format(u, sp)
+        end
+    end
+    return out
+end
+
 function NS.CombatHealLines(keyDown)
     local hb = rawget(_G, "TwizHealButton")
     if not hb then return nil end
@@ -479,8 +516,13 @@ function NS.CombatHealLines(keyDown)
     local main = hb:GetAttribute("macrotext1") or ""
     local cyc = main:match("/click %[combat%] (TwizHealCycle%w+)")
     if not cyc then return nil end
-    local lines = { "/click [combat,nomod] " .. cyc .. (keyDown and " LeftButton 1" or "") }
-    for _, l in ipairs(NS.WithCond(hb:GetAttribute("*macrotext-Decurse"), "combat,mod:ctrl")) do lines[#lines + 1] = l end
+    local lines = NS.CombatCureLines()
+    local cured = #lines > 0
+    lines[#lines + 1] = "/click [combat,nomod] " .. cyc .. (keyDown and " LeftButton 1" or "")
+    if cured then lines[#lines + 1] = "/run TwizBuff_Loud()" end
+    if not cured then      -- with the plain press curing, the Ctrl copy isn't needed (and the key must fit one macro)
+        for _, l in ipairs(NS.WithCond(hb:GetAttribute("*macrotext-Decurse"), "combat,mod:ctrl")) do lines[#lines + 1] = l end
+    end
     for _, l in ipairs(NS.WithCond(hb:GetAttribute("*macrotext-Clearcast"), "combat,mod:shift,nomod:ctrl")) do lines[#lines + 1] = l end
     return lines
 end
@@ -900,6 +942,10 @@ SlashCmdList.TWIZBUFF = function(msg)
         NS.Update()
     elseif cmd == "nearest" then
         TwizBuff_ToggleNearest()
+    elseif cmd == "combatcure" then
+        db.combatCure = rest == "on" or (rest == "" and db.combatCure == false)
+        Print("in a fight the key tries a cure before healing (no Ctrl needed): " .. (db.combatCure and "on" or "off - Ctrl cures"))
+        NS.Update()
     elseif cmd == "cleanse" then
         db.dispel = db.dispel == false
         Print("remove curses / poisons / diseases / magic with the same key: " .. (db.dispel and "on" or "off"))
@@ -923,6 +969,6 @@ SlashCmdList.TWIZBUFF = function(msg)
         db.minGroup = math.max(2, math.min(tonumber(rest), 40))
         Print(("group buff when %d or more need it"):format(db.minGroup))
     else
-        Print("/tb - show/hide;  /tb wheel on|off - cast with the mouse wheel;  /tb strangers on|off - nearby players too;  /tb pvp - skip PvP-flagged strangers;  /tb auto - hide when all buffed;  /tb shadow, /tb thorns - include those;  /tb cleanse - remove debuffs with the key on/off;  /tb nearest - nearest-friend mode on/off;  /tb group N - group version at N people")
+        Print("/tb - show/hide;  /tb wheel on|off - cast with the mouse wheel;  /tb strangers on|off - nearby players too;  /tb pvp - skip PvP-flagged strangers;  /tb auto - hide when all buffed;  /tb shadow, /tb thorns - include those;  /tb cleanse - remove debuffs with the key on/off;  /tb combatcure - in a fight, cure before healing on/off;  /tb nearest - nearest-friend mode on/off;  /tb group N - group version at N people")
     end
 end
