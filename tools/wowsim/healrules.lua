@@ -112,6 +112,16 @@ for _, form in ipairs({ 3, 0, 1 }) do   -- cat, caster, bear
   assert(b1.mana.__value == 640 and b1.power.__value == 35 and b1.power2.__value == 20, ("mana/energy/rage values in form %d: %s %s %s"):format(form, tostring(b1.mana.__value), tostring(b1.power.__value), tostring(b1.power2.__value)))
 end
 L(("you (druid, any form): mana %s | energy %s | rage %s"):format(tostring(b1.mana.__value), tostring(b1.power.__value), tostring(b1.power2.__value)))
+-- 1.31.1: the game hands power back as secret values - the bars must still fill
+local SECRETP = setmetatable({}, { __tostring = function() return "secret" end })
+local rawIs = issecretvalue
+issecretvalue = function(v) return v == SECRETP end
+UnitPower = function(u, t) return SECRETP end
+UnitPowerMax = function(u, t) return SECRETP end
+SIM.Advance(0.3)
+assert(b1.mana.__value == SECRETP and b1.power.__value == SECRETP and b1.power2.__value == SECRETP, "secret power still reaches the bars: " .. tostring(b1.mana.__value))
+issecretvalue = rawIs
+UnitPowerMax = function(u, t) return t == 0 and 1000 or 100 end
 assert(not b2.power2.__shown and b2.power.__shown and not b2.mana.__shown, "the warrior still shows just rage")
 UnitPowerType = function(u) return u == "player" and 3 or (units[u] and units[u].class == "WARRIOR" and 1 or 0) end
 UnitPower = function(u, t) return t == 0 and 640 or 35 end

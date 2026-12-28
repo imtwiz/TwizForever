@@ -1349,9 +1349,13 @@ local MANA_CLASS = { DRUID = true, PRIEST = true, MAGE = true, WARLOCK = true, P
 local function Fill(pb, unit, ptype)
     local c = POWER_COLOR[ptype] or POWER_COLOR[3]
     pb:SetStatusBarColor(c[1], c[2], c[3])
-    local mx = safe(UnitPowerMax(unit, ptype))
-    pcall(pb.SetMinMaxValues, pb, 0, (mx and mx > 0) and mx or (ptype == 0 and 1 or 100))
-    pcall(pb.SetValue, pb, safe(UnitPower(unit, ptype)) or 0)
+    -- 1.31.1: power can come back as a secret value - a status bar takes it as it is (filtering it
+    -- out left all three bars empty); only a plain 0 max gets a stand-in
+    local mx = UnitPowerMax(unit, ptype)
+    local plain = safe(mx)
+    if plain ~= nil and plain <= 0 then mx = (ptype == 0) and 1 or 100 end
+    pcall(pb.SetMinMaxValues, pb, 0, mx or 1)
+    pcall(pb.SetValue, pb, UnitPower(unit, ptype) or 0)
 end
 local function DrawPower(b, unit)
     local _, class = UnitClass(unit)
