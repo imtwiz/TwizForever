@@ -103,13 +103,14 @@ USE
     topped up. Typing an amount again starts the count fresh.
     What it buys depends on that amount plus profits:
       Any amount  - anything listed below what a vendor pays
-      Under 100g  - green armor up to level 20 with suffixes that sell, at half
-                    or less of the next price for that same suffix.
+                  - green armor up to level 20 with suffixes that sell, at half
+                    or less of the next price for that same suffix (the only one
+                    of its suffix: well under what its other suffixes suggest).
                     Mail: Bear, Tiger. Leather: Monkey, Tiger, Healing, Magic.
                     Cloth: Healing, Magic, Eagle, Shadow and Frozen Wrath.
-      From 100g   - also materials and consumables 15%+ under the price most
-                    units are listed at (needs learned sell speeds: 3 full
-                    scans, 15 minutes apart)
+                  - materials and consumables 15%+ under the price most units
+                    are listed at. Until its sell speed is learned (3 full scans,
+                    15 minutes apart) only trade goods, 10 at most.
       From 200g   - also blues up to level 29
     Limits: 10% of it in one item (20% under 5g), 5% kept for deposits, a fifth
     of a day's sales, 5 of the same gear.
@@ -117,8 +118,9 @@ USE
     cheap units, and never posts under what you paid + 15% (gear 20%) or what
     a vendor nets you. "Hold" = the market is under that right now.
     "Vendor it" = worth more at a vendor.
+    Nothing to buy? /dw flip why counts what it turned down and for what reason.
     Post All and auto-vendor leave your flips alone. /dw flip forget releases them.
-    /dw flip start | stop | next | invest 10g | hours 2 or 8 | minprofit 3s | goal 1000g
+    /dw flip start | stop | next | why | invest 10g | hours 2 or 8 | minprofit 3s | goal 1000g
 
 WHAT'S NEW IN 2.4.9
   - Recipes in your bank are remembered: every time you open the bank,

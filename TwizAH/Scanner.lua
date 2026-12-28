@@ -1031,6 +1031,7 @@ local function ProcessReplicate()
     local raw = {}
     local bids = {}
     local gear = {}             -- 2.31.0: greens and blues by exact name, for Auto Flip: one item ID covers every suffix
+    local late = {}
     local linkOf = C_AuctionHouse.GetReplicateItemLink
     local i = 0
     local ticker
@@ -1075,13 +1076,17 @@ local function ProcessReplicate()
                     local list = raw[itemID]
                     if not list then list = {}; raw[itemID] = list end
                     list[#list + 1] = { math.floor(buyout / count), count, ownerFull or owner, band }
-                    if (quality == 2 or quality == 3) and count == 1 and ns.IsVariantGear(itemID) then
-                        local link = linkOf(i)
+                    local unloaded = not quality or quality < 0
+                    if (quality == 2 or quality == 3 or unloaded) and count == 1 and ns.IsVariantGear(itemID) then
+                        local link = not unloaded and linkOf(i) or nil
                         local full = ns.LinkName(link)
                         if full then
                             local g = gear[itemID]
                             if not g then g = {}; gear[itemID] = g end
                             g[#g + 1] = { unit = buyout, name = full, link = link, q = quality, own = IsMe(ownerFull or owner),
+                                trap = minBid and minBid > 0 and minBid < buyout * ns.FLIP_RULES.fishing or nil }
+                        else      -- 2.33.0: not loaded yet, read again in a moment
+                            late[#late + 1] = { i = i, id = itemID, unit = buyout, own = IsMe(ownerFull or owner),
                                 trap = minBid and minBid > 0 and minBid < buyout * ns.FLIP_RULES.fishing or nil }
                         end
                     end
@@ -1108,6 +1113,7 @@ local function ProcessReplicate()
             ns.gearScan = gear
             ns.rawScan = raw
             ns.FlipScanned()
+            ns.FlipResolve(late, gear)
             ns.bidRaw = bids
             ns.ComputeMarket(raw)
             pcall(ns.Rates_OnFullScan, raw)

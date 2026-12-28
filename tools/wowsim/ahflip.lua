@@ -200,7 +200,7 @@ assert(not (ns.flipCur and ns.flipCur.auctionID == 41), "and never tried again")
 bySuffix = false
 SIM.ah[VEST].listings = {}; SIM.ah[TOOTH] = nil
 for i, u in ipairs({ 5, 40, 45 }) do gear("of the Monkey", VEST, u * S_, 50 + i, { nolink = true }) end
-ns.FlipScanned(); SIM.Advance(6)
+ns.FlipScanned(); SIM.Advance(14)
 assert(not ns.flipCur, "can't confirm the suffix: not bought")
 bySuffix = true
 
@@ -211,7 +211,7 @@ ns.FlipForget(true); ns.FlipInvest(150 * G)
 mats(LINEN, { { unit = 100, qty = 20, owner = "A" }, { unit = 200, qty = 60, owner = "B" }, { unit = 210, qty = 200, owner = "C" }, { unit = 220, qty = 50, owner = "D" }, { unit = 230, qty = 50, owner = "E" }, { unit = 240, qty = 50, owner = "F" } })
 SIM.ah[TOOTH] = nil; SIM.ah[VEST].listings = {}
 ns.db.lastFullScan = 0; SlashCmdList.DEPOSITWISE("fullscan"); SIM.Advance(10)
-ns.db.rates = {}; assert(#ns.FlipPlan(true) == 0, "unknown sell speed: not bought")
+ns.db.rates = {}; assert(#ns.FlipPlan(true) == 0 and ns.FlipWhyCounts().gap == 1, "unknown sell speed: 20 is more than a test")
 ns.db.rates[LINEN] = { u = 2, h = 24, x = 0, n = 3, t = time() }; assert(#ns.FlipPlan(true) == 0, "2 a day: too slow")
 ns.db.rates[LINEN] = { u = 400, h = 24, x = 0, n = 3, t = time() }
 plan = ns.FlipPlan(true)
@@ -223,6 +223,50 @@ ns.StartFlip(); SIM.Advance(3); ns.FlipNext()
 mats(LINEN, { { unit = 200, qty = 60, owner = "B" } })       -- sniped before the price came back
 SIM.Advance(0.1); SIM.Fire("COMMODITY_PRICE_UPDATED", 200, 4000); SIM.Advance(1)
 assert(count("ConfirmCommoditiesPurchase") == 0 and not ns.flipCur, "price jumped: cancelled")
+------------------------------------------------------------------ 2.33.0: "nothing worth buying" after two scans
+ns.StopFlip(); ns.FlipForget(true); ns.db.rates = {}
+SIM.money = 10 * G; ns.FlipInvest(10 * G)
+SIM.ah[SHIELD] = nil
+SIM.ah[VEST].listings = {}
+gear("of the Monkey", VEST, 5 * S_, 61); gear("of the Monkey", VEST, 40 * S_, 62); gear("of the Monkey", VEST, 45 * S_, 63)
+-- the only cloak of its suffix, next to three others
+gear("of the Tiger", CLOAK, 4 * S_, 71)
+for i, u in ipairs({ 20, 22, 25 }) do gear("of the Whale", CLOAK, u * S_, 71 + i) end
+mats(LINEN, { { unit = 100, qty = 8, owner = "A" }, { unit = 200, qty = 60, owner = "B" }, { unit = 210, qty = 200, owner = "C" }, { unit = 220, qty = 50, owner = "D" }, { unit = 230, qty = 50, owner = "E" }, { unit = 240, qty = 50, owner = "F" } })
+-- the game hasn't loaded any of the gear: quality -1, no link, until it's asked for and has had a moment
+local loaded = {}
+local realRep, realLink, realReq = C_AuctionHouse.GetReplicateItemInfo, C_AuctionHouse.GetReplicateItemLink, C_Item.RequestLoadItemDataByID
+C_AuctionHouse.GetReplicateItemInfo = function(i)
+    local r = { realRep(i) }
+    if SIM.items[r[17]] and SIM.items[r[17]].gear and not loaded[r[17]] then r[1], r[4], r[18] = "", -1, false end
+    return unpack(r, 1, 18)
+end
+C_AuctionHouse.GetReplicateItemLink = function(i) local r = SIM.rep[i + 1]; if SIM.items[r.id].gear and not loaded[r.id] then return nil end return realLink(i) end
+C_Item.RequestLoadItemDataByID = function(id) C_Timer.After(2, function() loaded[id] = true end); if realReq then return realReq(id) end end
+ns.db.lastFullScan = 0; SlashCmdList.DEPOSITWISE("fullscan"); SIM.Advance(2)
+assert(ns.flipPending == 7, "seven listings waiting for their names")
+SIM.Advance(8)
+assert(ns.flipPending == 0, "all read")
+plan = ns.FlipPlan(true)
+local got = {}
+for _, d in ipairs(plan) do got[d.name or d.kind] = d end
+assert(got["Bandit Vest of the Monkey"] and got["Bandit Vest of the Monkey"].target == 40 * S_, "found once loaded")
+assert(got["Bandit Cloak of the Tiger"] and got["Bandit Cloak of the Tiger"].target < 40 * S_, "alone: a cautious price from its other suffixes")
+assert(got.MATS and got.MATS.qty == 8, "10g invested: small lots of trade goods too")
+for _, l in ipairs(ns.FlipWhy()) do L(l) end
+-- the key built from the link finds nothing: the AH is asked how it lists the item
+local realNum = C_AuctionHouse.GetNumItemSearchResults
+C_AuctionHouse.GetNumItemSearchResults = function(k) return k.itemLevel == 17 and realNum(k) or 0 end
+local browsed = 0
+C_AuctionHouse.SendBrowseQuery = function(q) browsed = browsed + 1; SIM.q = q; C_Timer.After(0.3, function() SIM.Fire("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED") end) end
+C_AuctionHouse.GetBrowseResults = function() return { { itemKey = { itemID = VEST, itemLevel = 17, itemSuffix = 612 } }, { itemKey = { itemID = VEST, itemLevel = 17, itemSuffix = 611 } }, { itemKey = { itemID = 1, itemLevel = 17, itemSuffix = 611 } } } end
+SIM.bids = {}
+ns.db.settings.flipMinProfit = 3000          -- only the vest
+ns.StartFlip(); SIM.Advance(12)
+assert(browsed == 1 and SIM.q.searchString == "Bandit Vest", "asked for the plain name")
+assert(ns.flipCur and ns.flipCur.stage == "ready" and ns.flipCur.auctionID == 61, "found under the AH's own key")
+C_AuctionHouse.GetNumItemSearchResults = realNum
+ns.StopFlip(); ns.S.flipMinProfit = 300
 ------------------------------------------------------------------ limits, wheel, vendor
 ns.StopFlip(); ns.FlipForget(true)
 local D = ns.FlipDB()

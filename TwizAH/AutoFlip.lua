@@ -1,8 +1,8 @@
 -- TwizAH 2.31.0: Auto Flip - finds what to buy and resell, checks it live, prices it and tracks it.
 --   * It decides what, how many and at what price. You make every purchase and post yourself: one click,
 --     key press or mouse-wheel notch each (the game requires that; nothing here runs unattended).
---   * Under 100g it buys low-level green armor with good suffixes, each exact suffix priced on its own.
---     From 100g it adds gaps in materials and consumables; from 200g, low-level blues.
+--   * It buys low-level green armor with good suffixes, each exact suffix priced on its own, and gaps in
+--     materials and consumables; from 200g invested also low-level blues.
 --   * Anything listed below what a vendor pays is bought at any stage.
 --   * It never prices off bait, fishing buyouts (tiny bid, huge buyout) or a single seller's wall, never
 --     sells under what you paid plus the AH cut, and spreads your gold over many items.
@@ -15,6 +15,8 @@ local R = {
     deposits = 0.05,         -- of your investment, kept back to pay AH deposits
     gearX = 2, blueX = 2,    -- gear must resell for at least twice its price
     gearChance = 0.40, blueChance = 0.60,
+    soloX = 2.5, soloChance = 0.30, soloShare = 0.60, soloNeed = 3,   -- the only one of its suffix: priced from its other suffixes
+    testQty = 10, testSellers = 5,                                    -- trade goods whose sell speed isn't learned yet
     greenLevel = 20, blueLevel = 29,
     belowWall = 0.85, jump = 1.15,
     dailyShare = 0.20, minDaily = 5, crash = 0.70,
@@ -83,7 +85,9 @@ ns.flipRun = nil         -- { spent, buys, posts, idle }
 local cur                -- the step waiting for you: { kind, stage, d, ... }
 local skipped, bad, live, nextCheck = {}, {}, {}, {}
 local planCache, planAt
-local needInfo
+local needInfo, infoTries = false, 0
+local why = {}           -- what the last plan turned down, and why: /dw flip why
+local function No(reason) why[reason] = (why[reason] or 0) + 1 end
 
 -- 2.32.0: you say how much gold Auto Flip may use. It never has more of your own gold out than that:
 --   pot  = what you put in + profit made since - losses, lost deposits and items you released
@@ -187,16 +191,21 @@ function ns.FlipPickGear(same, est, o)
             elseif not e.trap then rest[#rest + 1] = e.unit end
         end
     end
-    if not first or #rest < (o.need or 1) then return nil end
-    if #rest == 1 and not est then return nil end        -- one asking price and nothing to check it against
+    if not first then return nil, "gone" end
+    local x, chance, solo = o.x, o.chance, false
+    if #rest == 0 and est and o.solo then       -- nobody else sells this suffix: a cautious guess, and a bigger discount
+        rest[1], x, chance, solo = est * R.soloShare, R.soloX, R.soloChance, true
+    end
+    if #rest < (o.need or 1) then return nil, "alone" end
+    if #rest == 1 and not est then return nil, "alone" end        -- one asking price and nothing to check it against
     local target = rest[1]
-    if est then target = math.min(target, est * (#rest >= 2 and 3 or 1.5)) end     -- two sellers agreeing count for more
+    if est and not solo then target = math.min(target, est * (#rest >= 2 and 3 or 1.5)) end     -- two sellers agreeing count for more
     target = math.floor(target)
-    if target < first.unit * o.x then return nil end
+    if target < first.unit * x then return nil, "price" end
     local net = target * (1 - (o.cut or 0.05)) - first.unit
-    local value = o.chance * net + (1 - o.chance) * math.min(0, (o.vendor or 0) - first.unit)
-    if net <= 0 or value <= 0 then return nil end
-    return { entry = first, cost = first.unit, target = target, profit = math.floor(net), value = value, others = #rest }
+    local value = chance * net + (1 - chance) * math.min(0, (o.vendor or 0) - first.unit)
+    if net <= 0 or value <= 0 then return nil, "price" end
+    return { entry = first, cost = first.unit, target = target, profit = math.floor(net), value = value, others = solo and 0 or #rest }
 end
 
 -- the lowest you'd sell for: what you paid plus a margin, and never less than a vendor nets you
@@ -253,20 +262,21 @@ end
 -- what the commodity rules need to know about an item; nil + reason when it isn't one to flip
 local function MatLimits(id, free, perItem)
     local perHour = ns.MarketStats(id)
-    if not perHour then return nil, "no sell speed yet" end
-    local daily = perHour * 24
-    if daily < R.minDaily then return nil, "sells too slowly" end
     if not ns.Tradeable(id) or not Allowed(id) then return nil end
+    local daily = perHour and perHour * 24
+    if daily and daily < R.minDaily then return nil, "slow" end
+    -- speed not learned yet: only trade goods, only a handful
+    if not daily and select(6, C_Item.GetItemInfoInstant(id)) ~= 7 then return nil, "speed" end
     local m = ns.scanMarket and ns.scanMarket[id]
-    if not m or m.sellers < 3 then return nil, "too few sellers" end
+    if not m or m.sellers < (daily and 3 or R.testSellers) then return nil, "sellers" end
     local ref, norm = ns.DealReference(id, m)
-    if not norm and m.sellers < 5 then return nil, "price not proven" end
-    if norm and m.value < norm * R.crash then return nil, "price is falling" end
+    if not norm and m.sellers < 5 then return nil, "sellers" end
+    if norm and m.value < norm * R.crash then return nil, "falling" end
     local merch = ns.db.merchant and ns.db.merchant[id]
     if merch and merch.cost and ref then ref = math.min(ref, merch.cost) end   -- nobody pays more than a vendor charges
     local n, c = Held(tostring(id))
     return { ref = ref, norm = norm, daily = daily, cut = ns.S.ahCut,
-        capQty = math.floor(daily * R.dailyShare) - n, capGold = math.min(free, perItem - c) }
+        capQty = (daily and math.floor(daily * R.dailyShare) or R.testQty) - n, capGold = math.min(free, perItem - c) }
 end
 
 local function BaseValue(list, name)
@@ -274,36 +284,37 @@ local function BaseValue(list, name)
     for _, e in ipairs(list) do if e.name ~= name and not e.trap then v[#v + 1] = e.unit end end
     if #v < 2 then return nil end
     table.sort(v)
-    return v[math.max(1, math.ceil(#v * 0.25))]
+    return v[math.max(1, math.ceil(#v * 0.25))], #v
 end
 
 -- how one exact piece of gear may be flipped right now: options for FlipPickGear, estimate; or nil
 local function GearRules(id, e, list, stage)
     local _, _, _, _, _, class, sub = C_Item.GetItemInfoInstant(id)
     if e.q == 3 then
-        if stage < 3 then return nil end
+        if stage < 3 then return nil, "blue" end
         local info = Info(id, e.link)
-        if not info or info.level > R.blueLevel then return nil end
+        if not info then return nil, "loading" end
+        if info.level > R.blueLevel then return nil, "level" end
         return { x = R.blueX, chance = R.blueChance, need = 3, vendor = info.vendor, cut = ns.S.ahCut }, nil, info
     end
     local suffix = ns.FlipSuffix(e.name)
-    if class ~= 4 or not suffix then return nil end
+    if class ~= 4 or not suffix then return nil, "suffix" end
     local mult = GOOD[sub] and GOOD[sub][suffix]
-    if not mult and sub ~= CLOTH then return nil end
+    if not mult and sub ~= CLOTH then return nil, "suffix" end
     local info
     if sub == CLOTH then      -- cloaks count as cloth but everyone wears them
-        if not mult and not (GOOD[LEATHER][suffix] or GOOD[MAIL][suffix]) then return nil end
+        if not mult and not (GOOD[LEATHER][suffix] or GOOD[MAIL][suffix]) then return nil, "suffix" end
         info = Info(id, e.link)
-        if not info then return nil end
+        if not info then return nil, "loading" end
         if info.equip == "INVTYPE_CLOAK" then mult = mult or GOOD[LEATHER][suffix] or GOOD[MAIL][suffix] end
-        if not mult then return nil end
+        if not mult then return nil, "suffix" end
     else
         info = Info(id, e.link)
-        if not info then return nil end
+        if not info then return nil, "loading" end
     end
-    if info.level > R.greenLevel then return nil end
-    local base = BaseValue(list, e.name)
-    return { x = R.gearX, chance = R.gearChance, need = 1, vendor = info.vendor, cut = ns.S.ahCut }, base and base * mult, info
+    if info.level > R.greenLevel then return nil, "level" end
+    local base, nBase = BaseValue(list, e.name)
+    return { x = R.gearX, chance = R.gearChance, need = 1, solo = base and nBase >= R.soloNeed, vendor = info.vendor, cut = ns.S.ahCut }, base and base * mult, info
 end
 
 local function Same(list, name)
@@ -318,12 +329,13 @@ function ns.FlipPlan(force)
     local plan = {}
     planCache, planAt = plan, GetTime()
     needInfo = false
+    wipe(why)
     if not ns.rawScan then return plan end
     local stage, minProfit = ns.FlipStage(), ns.S.flipMinProfit or 300
     local free, perItem = ns.FlipBudget()
     if free <= 0 then return plan end
     local function Add(d)
-        if d.cost <= free and d.profit >= minProfit and not skipped[d.key] then
+        if skipped[d.key] then No("live") elseif d.cost > free then No("dear") elseif d.profit < minProfit then No("small") else
             d.rank = d.rank or d.profit
             plan[#plan + 1] = d
         end
@@ -334,6 +346,7 @@ function ns.FlipPlan(force)
         if e1 and Allowed(id) and not ns.IsVariantGear(id) then
             -- below what a vendor pays: no risk
             local _, _, _, _, _, _, _, _, _, icon, vendor = C_Item.GetItemInfo(id)
+            if not vendor then needInfo = true end        -- asking for it also makes the game load it
             if vendor and vendor > 0 and e1[1] < vendor then
                 local qty, cost = 0, 0
                 local room = math.min(free, perItem - select(2, Held(tostring(id))))
@@ -349,15 +362,17 @@ function ns.FlipPlan(force)
                     Add({ kind = "VENDOR", key = tostring(id), itemID = id, icon = icon, qty = qty, cost = cost, target = vendor,
                         profit = vendor * qty - cost, why = "Listed below what a vendor pays." })
                 end
-            elseif stage >= 2 then
-                local o = MatLimits(id, free, perItem)
+            else
+                No("mats")
+                local o, no = MatLimits(id, free, perItem)
                 local g = o and ns.FlipGap(entries, o)
+                if no then No(no) elseif o and not g then No("gap") end
                 if g then
                     local p = ns.SellRates(id, g.qty)[ns.S.flipHours or 1]
                     Add({ kind = "MATS", key = tostring(id), itemID = id, icon = icon, qty = g.qty, cost = g.cost, target = g.target,
                         profit = g.profit, rank = g.profit * p,
-                        why = ("Buys everything up to %s; the next price is %s. Most units are listed at %s. About %d sell a day."):format(
-                            ns.Money(g.top), ns.Money(g.target), ns.Money(g.wall), o.daily) })
+                        why = ("Buys everything up to %s; the next price is %s. Most units are listed at %s. %s"):format(
+                            ns.Money(g.top), ns.Money(g.target), ns.Money(g.wall), o.daily and ("About %d sell a day."):format(o.daily) or "Its sell speed isn't learned yet, so only a few.") })
                 end
             end
         end
@@ -370,13 +385,20 @@ function ns.FlipPlan(force)
                     seen[e.name] = true
                     local key = KeyOf(id, e.name, true)
                     local n, c = Held(key)
-                    if n < R.keep and not skipped[key] then
+                    No("gear")
+                    if skipped[key] then No("live")
+                    elseif n >= R.keep then No("held")
+                    else
                         local o, est, info = GearRules(id, e, list, stage)
-                        local pick = o and ns.FlipPickGear(live[key] or Same(list, e.name), est, o)
-                        if pick and pick.cost <= perItem - c then
+                        local pick, no
+                        if o then pick, no = ns.FlipPickGear(live[key] or Same(list, e.name), est, o) else no = est end
+                        if not pick then No(no or "price")
+                        elseif pick.cost > perItem - c then No("dear")
+                        else
                             Add({ kind = "GEAR", key = key, itemID = id, name = e.name, link = e.link, icon = info.icon, qty = 1,
                                 cost = pick.cost, target = pick.target, profit = pick.profit, rank = pick.value, est = est, o = o,
-                                why = ("The next one with the same suffix asks %s or more (%d other%s listed)."):format(
+                                why = pick.others == 0 and ("The only one with this suffix. Its other suffixes suggest about %s."):format(ns.Money(pick.target))
+                                    or ("The next one with the same suffix asks %s or more (%d other%s listed)."):format(
                                     ns.Money(pick.target), pick.others, pick.others == 1 and "" or "s") })
                         end
                     end
@@ -389,10 +411,86 @@ function ns.FlipPlan(force)
         if a.rank ~= b.rank then return a.rank > b.rank end
         return a.key < b.key
     end)
-    if needInfo then
+    if needInfo and infoTries < 8 then
+        infoTries = infoTries + 1
         C_Timer.After(3, function() Invalidate(); if ns.UI then ns.UI.Refresh() end end)
     end
     return plan
+end
+
+-- still waiting for the game to send item names? Then "nothing to buy" would be too early to say.
+local function Loading() return (needInfo and infoTries < 8) or (ns.flipPending or 0) > 0 end
+
+local REASONS = {
+    { "suffix", "suffix or type isn't one that sells" }, { "level", "level too high" }, { "blue", "blue (from 200g invested)" },
+    { "alone", "no price to compare with" }, { "price", "not cheap enough to resell" }, { "loading", "item data still loading" },
+    { "held", "you hold enough already" }, { "speed", "sell speed not learned yet" }, { "slow", "sells too slowly" },
+    { "sellers", "too few listings to trust the price" }, { "falling", "price is falling" }, { "gap", "no cheap end to buy up" },
+    { "dear", "costs more than your limit per item" }, { "small", "profit too small" }, { "live", "gone, dearer or tried already" },
+}
+function ns.FlipWhy()
+    local plan = ns.FlipPlan()
+    if not ns.rawScan then return { "Auto Flip: no full scan yet since you logged in." } end
+    local out = { ("Auto Flip looked at %d kinds of greens and blues and %d materials and consumables: %d worth buying."):format(why.gear or 0, why.mats or 0, #plan) }
+    if (ns.flipPending or 0) > 0 then out[#out + 1] = ("  %d listings still loading"):format(ns.flipPending) end
+    for _, r in ipairs(REASONS) do
+        if why[r[1]] then out[#out + 1] = ("  %d: %s"):format(why[r[1]], r[2]) end
+    end
+    local free, perItem = ns.FlipBudget()
+    out[#out + 1] = ("  Can spend %s now, %s in one item."):format(ns.Money(free), ns.Money(perItem))
+    return out
+end
+function ns.FlipWhyCounts() return why end
+
+-- 2.33.0: the full scan lists items the game hasn't loaded yet with no quality and no link (most of them on
+-- the first scan of a session). Those used to be dropped; now they're read again as the game sends them.
+function ns.FlipResolve(pending, gear)
+    ns.flipPending = #pending
+    if #pending == 0 then return end
+    local asked, tries, pos, left, touched = {}, 0, 1, {}, {}
+    local clock = debugprofilestop
+    local ticker
+    local wait = 0
+    local function Finish()
+        ticker:Cancel()
+        if ns.gearScan == gear then ns.flipPending = 0; Invalidate(); if ns.UI then ns.UI.Refresh() end end
+    end
+    ticker = C_Timer.NewTicker(0.05, function()
+        if ns.gearScan ~= gear or not ns.ahOpen then return Finish() end
+        if GetTime() < wait then return end
+        local start = clock and clock()
+        while pos <= #pending do
+            local p = pending[pos]
+            local quality = select(4, C_AuctionHouse.GetReplicateItemInfo(p.i))
+            local link = quality and quality >= 0 and C_AuctionHouse.GetReplicateItemLink(p.i)
+            local name = link and LinkName(link)
+            if name then
+                ns.NoteQuality(p.id, quality)
+                if quality == 2 or quality == 3 then
+                    local g = gear[p.id]
+                    if not g then g = {}; gear[p.id] = g end
+                    g[#g + 1] = { unit = p.unit, name = name, link = link, q = quality, own = p.own, trap = p.trap }
+                    touched[p.id] = true
+                end
+            else
+                if not asked[p.id] then asked[p.id] = true; C_Item.RequestLoadItemDataByID(p.id) end
+                left[#left + 1] = p
+            end
+            pos = pos + 1
+            if clock and pos % 50 == 0 and clock() - start > 8 then break end
+        end
+        if pos <= #pending then return end
+        for id in pairs(touched) do table.sort(gear[id], function(a, b) return a.unit < b.unit end) end
+        if next(touched) then
+            Invalidate()
+            if ns.flipRun then ns.flipRun.idle = false end
+        end
+        tries = tries + 1
+        pending, left, touched, pos = left, {}, {}, 1
+        ns.flipPending = #pending
+        if #pending == 0 or tries >= 30 then return Finish() end
+        wait = GetTime() + 1
+    end)
 end
 
 ------------------------------------------------------------------------
@@ -565,6 +663,41 @@ local function Look(c, itemID, itemKey, commodity, fn)
     end, true, 100)
 end
 
+-- ask the AH itself which keys it lists this item under (when the one built from the link finds nothing)
+local browse
+local function Browse(d, cb)
+    local b = { id = d.itemID, cb = cb, d = d }
+    browse = b; ns.flipBrowsing = true
+    local function Send(n)
+        if browse ~= b then return end
+        if n < 10 and C_AuctionHouse.IsThrottledMessageSystemReady and not C_AuctionHouse.IsThrottledMessageSystemReady() then
+            return C_Timer.After(0.3, function() Send(n + 1) end)
+        end
+        local suffix = ns.FlipSuffix(d.name)
+        local text = suffix and (d.name:match("^(.-) of the ") or d.name:match("^(.-) of ")) or d.name
+        pcall(C_AuctionHouse.SendBrowseQuery, { searchString = text, sorts = { { sortOrder = 0, reverseSort = false } }, filters = {} })
+    end
+    Send(0)
+    C_Timer.After(6, function() if browse == b then browse, ns.flipBrowsing = nil, nil; cb({}) end end)
+end
+local function Browsed()
+    local b = browse
+    if not b then return end
+    browse, ns.flipBrowsing = nil, nil
+    local want = ns.ItemKeyFor(b.d.itemID, b.d.link)
+    local first, rest = {}, {}
+    for _, r in ipairs(C_AuctionHouse.GetBrowseResults() or {}) do
+        local k = r.itemKey
+        if k and k.itemID == b.id then
+            local info = C_AuctionHouse.GetItemKeyInfo and C_AuctionHouse.GetItemKeyInfo(k)
+            if (info and info.itemName == b.d.name) or (want and (want.itemSuffix or 0) ~= 0 and k.itemSuffix == want.itemSuffix) then first[#first + 1] = k
+            else rest[#rest + 1] = k end
+        end
+    end
+    for _, k in ipairs(rest) do first[#first + 1] = k end
+    b.cb(first)
+end
+
 local function Ready(c) c.stage, c.at = "ready", GetTime(); SetCur(c) end
 
 local function CheckBuy(d)
@@ -584,7 +717,21 @@ local function CheckBuy(d)
         end
         Look(c, d.itemID, ns.ItemKeyFor(d.itemID, d.link), false, function(rows)
             if rows and ExactRows(rows, d)[1] then return Got(rows) end
-            Look(c, d.itemID, nil, false, Got)      -- some clients list every suffix under the plain item
+            Browse(d, function(keys)
+                if cur ~= c then return end
+                local n = 0
+                local function Next()
+                    n = n + 1
+                    local k = n <= 5 and keys[n]
+                    -- last try: some clients list every suffix under the plain item
+                    if not k then return Look(c, d.itemID, nil, false, Got) end
+                    Look(c, d.itemID, k, false, function(more)
+                        if more and ExactRows(more, d)[1] then return Got(more) end
+                        Next()
+                    end)
+                end
+                Next()
+            end)
         end)
         return
     end
@@ -680,9 +827,10 @@ local function Step()
     end
     local d = ns.FlipPlan()[1]
     if d then run.idle = false; return CheckBuy(d) end
+    if Loading() then return end
     if not run.idle then
         run.idle = true
-        ns.Print(ns.rawScan and "Auto Flip: nothing else worth buying or posting right now. It looks again after the next full scan."
+        ns.Print(ns.rawScan and "Auto Flip: nothing else worth buying or posting right now. It looks again after the next full scan. /dw flip why shows what it turned down."
             or "Auto Flip needs a full AH scan first.")
         Refresh()
     end
@@ -692,7 +840,7 @@ ns.FlipStep = Step
 
 -- fresh prices: forget what was checked against the old ones
 function ns.FlipScanned()
-    wipe(live); wipe(skipped); Invalidate()
+    wipe(live); wipe(skipped); Invalidate(); infoTries = 0
     for _, lot in pairs(DB().lots) do lot.vendor = lot.toVendor end
     if ns.flipRun then ns.flipRun.idle = false end
 end
@@ -766,7 +914,7 @@ end
 function ns.FlipButtonText()
     local c = cur
     if not ns.flipRun then return "Start Auto Flip" end
-    if not c then return ns.flipRun.idle and "Nothing to do yet" or "Looking..." end
+    if not c then return ns.flipRun.idle and "Nothing to do yet" or Loading() and "Loading items..." or "Looking..." end
     if c.stage == "looking" then return "Checking price..." end
     if c.stage == "quote" then return "Getting price..." end
     if c.stage == "buying" then return "Buying..." end
@@ -883,8 +1031,8 @@ table.insert(ns.UI_RegisterLater, function(UI)
             elseif not ns.rawScan then text = "Run a full AH scan to find flips."
             elseif cur and cur.kind == "BUY" then text = cur.d.why
             elseif cur and cur.kind == "SELL" and (cur.ignored or 0) > 0 then text = ("Ignoring %d cheap bait unit%s."):format(cur.ignored, cur.ignored == 1 and "" or "s")
-            elseif ns.flipRun and ns.flipRun.idle then text = "All caught up. It checks again after the next full scan."
-            elseif ns.FlipStage() >= 2 and ns.RatesSummary() == 0 then text = "Materials join once sell speeds are learned (3 full scans, 15 minutes apart)."
+            elseif ns.flipRun and ns.flipRun.idle then text = "All caught up. /dw flip why shows what it turned down."
+            elseif Loading() then text = "Waiting for the game to send item names. More flips may appear."
             else text = "Each click buys or posts one thing." end
             if cur then return "", text end      -- one line: what the waiting step is about
             local free, perItem = ns.FlipBudget()
@@ -951,6 +1099,7 @@ function ns.FlipCommand(rest)
     local S = ns.S
     if cmd == "" then ns.UI.Show(); ns.UI.SetTab("FLIP")
     elseif cmd == "start" then ns.StartFlip()
+    elseif cmd == "why" then for _, l in ipairs(ns.FlipWhy()) do ns.Print(l) end
     elseif cmd == "stop" then ns.StopFlip()
     elseif cmd == "next" then ns.FlipNext()
     elseif cmd == "invest" then
@@ -978,7 +1127,7 @@ function ns.FlipCommand(rest)
         local n = ns.FlipForget(true)
         ns.Print(("Auto Flip forgot %d item%s. Post All and auto-vendor treat them as usual again."):format(n, n == 1 and "" or "s"))
     else
-        ns.Print("/dw flip start | stop | next | invest 10g | hours 2 or 8 | minprofit 3s | goal 1000g | forget")
+        ns.Print("/dw flip start | stop | next | why | invest 10g | hours 2 or 8 | minprofit 3s | goal 1000g | forget")
     end
     Invalidate(); ns.UI.Refresh()
 end
@@ -989,7 +1138,7 @@ end
 local ticker, merchantHad
 local ev = CreateFrame("Frame")
 for _, e in ipairs({ "AUCTION_HOUSE_SHOW", "AUCTION_HOUSE_CLOSED", "COMMODITY_PRICE_UPDATED", "COMMODITY_PRICE_UNAVAILABLE",
-    "COMMODITY_PURCHASE_SUCCEEDED", "COMMODITY_PURCHASE_FAILED", "AUCTION_HOUSE_PURCHASE_COMPLETED", "AUCTION_HOUSE_SHOW_ERROR",
+    "COMMODITY_PURCHASE_SUCCEEDED", "COMMODITY_PURCHASE_FAILED", "AUCTION_HOUSE_BROWSE_RESULTS_UPDATED", "AUCTION_HOUSE_PURCHASE_COMPLETED", "AUCTION_HOUSE_SHOW_ERROR",
     "PLAYER_MONEY", "MERCHANT_SHOW", "MERCHANT_CLOSED", "BAG_UPDATE_DELAYED" }) do
     pcall(ev.RegisterEvent, ev, e)
 end
@@ -999,7 +1148,9 @@ ev:SetScript("OnEvent", function(_, event, a1, a2)
     if event == "AUCTION_HOUSE_SHOW" then
         if ticker then ticker:Cancel() end
         ticker = C_Timer.NewTicker(0.5, Step)
+    elseif event == "AUCTION_HOUSE_BROWSE_RESULTS_UPDATED" then Browsed()
     elseif event == "AUCTION_HOUSE_CLOSED" then
+        browse, ns.flipBrowsing = nil, nil
         if ticker then ticker:Cancel(); ticker = nil end
         if ns.flipRun then ns.StopFlip("Auto Flip stopped (the Auction House closed):") end
         wipe(live)

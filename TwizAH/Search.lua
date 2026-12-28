@@ -252,6 +252,7 @@ for _, e in ipairs({ "AUCTION_HOUSE_BROWSE_RESULTS_UPDATED", "AUCTION_HOUSE_BROW
 end
 ev:SetScript("OnEvent", function(_, event)
     if event == "AUCTION_HOUSE_CLOSED" then state.busy = false; return end
+    if ns.flipBrowsing then return end      -- Auto Flip asked, not the Search page
     Collect()
 end)
 
