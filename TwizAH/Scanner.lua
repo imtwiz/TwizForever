@@ -235,7 +235,7 @@ local function OnCommodityResults(itemID)
     if current.lookup then
         -- a lookup can come back as a commodity even when we guessed "item" (the game decides)
         local rows = {}
-        for i = 1, math.min(n, 25) do
+        for i = 1, math.min(n, current.max or 25) do
             local r = C_AuctionHouse.GetCommoditySearchResultInfo(itemID, i)
             if r then rows[#rows + 1] = { unit = r.unitPrice, qty = r.quantity, own = IsOwnRow(r), auctionID = r.auctionID, commodity = true } end
         end
@@ -258,11 +258,12 @@ local function OnItemResults(itemKey)
     local n = C_AuctionHouse.GetNumItemSearchResults(itemKey) or 0
     if current.lookup then
         local rows = {}
-        for i = 1, math.min(n, 25) do
+        for i = 1, math.min(n, current.max or 25) do
             local r = C_AuctionHouse.GetItemSearchResultInfo(itemKey, i)
             if r and r.buyoutAmount and r.buyoutAmount > 0 then
                 rows[#rows + 1] = { unit = math.floor(r.buyoutAmount / math.max(1, r.quantity or 1)), qty = r.quantity or 1,
-                    own = IsOwnRow(r), auctionID = r.auctionID, buyout = r.buyoutAmount }
+                    own = IsOwnRow(r), auctionID = r.auctionID, buyout = r.buyoutAmount,
+                    link = r.itemLink, key = r.itemKey, minBid = r.bidAmount or r.minBid }
             end
         end
         return FinishLookup(rows)
@@ -282,9 +283,10 @@ end
 
 -- Ask the AH about one item; cb(rows) gets { {unit, qty, own, auctionID}, ... } cheapest first, or nil
 -- urgent = jump ahead of bag research (a purchase is waiting on it)
-function ns.QueueLookup(itemID, itemKey, isCommodity, cb, urgent)
+-- max = how many listings to read (25 unless said otherwise)
+function ns.QueueLookup(itemID, itemKey, isCommodity, cb, urgent, max)
     local e = { itemID = itemID, itemKey = itemKey or C_AuctionHouse.MakeItemKey(itemID),
-        isCommodity = isCommodity, priceOnly = true, lookup = cb, qty = 0, locs = {} }
+        isCommodity = isCommodity, priceOnly = true, lookup = cb, max = max, qty = 0, locs = {} }
     if urgent then table.insert(queue, 1, e) else table.insert(queue, e) end
     Pump()
 end
@@ -450,7 +452,7 @@ function ns.MarginalQueue()
     local q = {}
     for _, it in ipairs(ns.items) do
         local r = it.result
-        if not it.posted and r and r.verdict == "MARGINAL" and (r.gain or 0) > 0 and (r.bestEV or 0) > 0 then
+        if not it.posted and not ns.FlipHolds(it.itemID, it.link) and r and r.verdict == "MARGINAL" and (r.gain or 0) > 0 and (r.bestEV or 0) > 0 then
             q[#q + 1] = it
         end
     end
@@ -477,7 +479,7 @@ end
 function ns.PostNextBest()
     if Debounced() then return end
     for _, it in ipairs(ns.items) do
-        if not it.posted and it.result and it.result.verdict == "POST" then
+        if not it.posted and it.result and it.result.verdict == "POST" and not ns.FlipHolds(it.itemID, it.link) then
             return ns.Post(it)
         end
     end
@@ -490,7 +492,7 @@ end
 function ns.PostAllQueue()
     local q = {}
     for _, it in ipairs(ns.items) do
-        if not it.posted and it.result and it.result.verdict == "POST" then q[#q + 1] = it end
+        if not it.posted and it.result and it.result.verdict == "POST" and not ns.FlipHolds(it.itemID, it.link) then q[#q + 1] = it end
     end
     for _, it in ipairs(ns.MarginalQueue()) do q[#q + 1] = it end
     return q
@@ -528,6 +530,7 @@ function ns.UpdateWheelPost()
     local cmd
     if ns.ahOpen and ns.S and ns.S.wheelPost then
         if ns.recipeRun then cmd = "DEPOSITWISE_BUYRECIPES" -- a Buy All Recipes run takes the wheel while it lasts
+        elseif ns.flipRun and not ns.flipRun.idle then cmd = "DEPOSITWISE_FLIP" -- and so does an Auto Flip run
         elseif ns.learnWheel then cmd = nil                 -- the Learn button has it (recipes in your bags)
         elseif #ns.PostAllQueue() > 0 then cmd = "DEPOSITWISE_POSTALL" end
     end
@@ -558,6 +561,7 @@ function ns.FullScanCooldownLeft()
     return math.max(0, FULL_SCAN_COOLDOWN - (time() - (ns.db.lastFullScan or 0)))
 end
 
+function ns.scanBusy() return (ns.scanning or ns.processingTicker or fullScanPending) and true or false end
 function ns.StartFullScan()
     if not ns.ahOpen then ns.Print("Open the Auction House first."); return end
     local left = ns.FullScanCooldownLeft()
@@ -883,6 +887,7 @@ function ns.AutoVendor()
                     if sell then
                         -- would sell it - unless something you're doing needs it
                         local why = ns.QuestNeeds(info.itemID) or protected[info.itemID]
+                            or (ns.FlipHolds(info.itemID, info.hyperlink) and "Auto Flip is reselling it")
                             or (ns.KeepSupply and ns.KeepSupply(info.itemID))
                         if why then
                             if not keptSeen[info.itemID] then
@@ -1013,6 +1018,8 @@ local function ProcessReplicate()
     local total = C_AuctionHouse.GetNumReplicateItems() or 0
     local raw = {}
     local bids = {}
+    local gear = {}             -- 2.31.0: greens and blues by exact name, for Auto Flip: one item ID covers every suffix
+    local linkOf = C_AuctionHouse.GetReplicateItemLink
     local i = 0
     local ticker
     ns.fullScanStatus = ("Processing 0 / %d auctions..."):format(total)
@@ -1056,6 +1063,16 @@ local function ProcessReplicate()
                     local list = raw[itemID]
                     if not list then list = {}; raw[itemID] = list end
                     list[#list + 1] = { math.floor(buyout / count), count, ownerFull or owner, band }
+                    if (quality == 2 or quality == 3) and count == 1 and ns.IsVariantGear(itemID) then
+                        local link = linkOf(i)
+                        local full = ns.LinkName(link)
+                        if full then
+                            local g = gear[itemID]
+                            if not g then g = {}; gear[itemID] = g end
+                            g[#g + 1] = { unit = buyout, name = full, link = link, q = quality, own = IsMe(ownerFull or owner),
+                                trap = minBid and minBid > 0 and minBid < buyout * ns.FLIP_RULES.fishing or nil }
+                        end
+                    end
                 end
             end
             i = i + 1
@@ -1075,7 +1092,10 @@ local function ProcessReplicate()
             end
             local byPrice = function(a, b) return a[1] < b[1] end
             for _, entries in pairs(raw) do table.sort(entries, byPrice) end
+            for _, list in pairs(gear) do table.sort(list, function(a, b) return a.unit < b.unit end) end
+            ns.gearScan = gear
             ns.rawScan = raw
+            ns.FlipScanned()
             ns.bidRaw = bids
             ns.ComputeMarket(raw)
             pcall(ns.Rates_OnFullScan, raw)
@@ -1122,7 +1142,7 @@ ev:SetScript("OnEvent", function(_, event, arg1)
         ns.autoScanTicker = C_Timer.NewTicker(15, function()
             if not ns.ahOpen or not ns.S.autoFullScan then return end
             if ns.scanning or ns.processingTicker or fullScanPending then return end
-            if ns.recipeRun or ns.recipeBuy or ns.buy then return end -- don't start a full scan in the middle of buying
+            if ns.recipeRun or ns.recipeBuy or ns.buy or ns.flipCur then return end -- don't start a full scan in the middle of buying
             if ns.FullScanCooldownLeft() == 0 then
                 ns.Print("Starting an automatic full scan (/dw autofull off to stop).")
                 ns.StartFullScan()

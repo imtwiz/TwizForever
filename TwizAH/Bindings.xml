@@ -14,6 +14,9 @@
     <Binding name="DEPOSITWISE_BUYRECIPES" category="ADDONS">
         TwizAH.BuyAllRecipes()
     </Binding>
+    <Binding name="DEPOSITWISE_FLIP" category="ADDONS">
+        TwizAH.FlipNext()
+    </Binding>
     <Binding name="DEPOSITWISE_TOGGLE" category="ADDONS">
         TwizAH.UI.Toggle()
     </Binding>

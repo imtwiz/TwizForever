@@ -80,6 +80,7 @@ local TABS = {
     { key = "BRIEF",   label = "Briefing" },
     { key = "BAGS",    label = "My Bags" },
     { key = "DEALS",   label = "Deals" },
+    { key = "FLIP",    label = "Flip" },
     { key = "MOVERS",  label = "Movers" },
     { key = "SMELT",   label = "Smelt" },
     { key = "CRAFT",   label = "Craft" },
@@ -91,7 +92,7 @@ local TABS = {
     { key = "PNL",     label = "P&L" },
 }
 -- 2.16.0: Search first, Briefing last
-local MAIN_TABS = { "SEARCH", "BAGS", "DEALS", "MOVERS", "RECIPES", "QUESTS", "AUCTIONS" }
+local MAIN_TABS = { "SEARCH", "BAGS", "DEALS", "FLIP", "MOVERS", "RECIPES", "QUESTS", "AUCTIONS" }
 local MORE_TABS = { "UPGRADES", "SMELT", "CRAFT", "PNL", "SESSION" }   -- 2.19.0: Briefing tab removed
 local function TabLabel(key)
     for _, t in ipairs(TABS) do if t.key == key then return t.label end end
@@ -1003,7 +1004,8 @@ local function Create()
 
     local resizing
     ns.resetSize = ns.MakeResizable(frame, ns.S, {
-        minW = 640, minH = 420,   -- 2.21.0: below this the tab bar and filters can't fit maxW = 1600, maxH = 1100, defaultW = WIDTH, defaultH = HEIGHT,
+        minW = 696, minH = 420,   -- below this the tab bar and filters can't fit
+        maxW = 1600, maxH = 1100, defaultW = WIDTH, defaultH = HEIGHT,
         onResize = function()
             if resizing then return end
             resizing = true; Layout(); UI.Refresh(); resizing = false

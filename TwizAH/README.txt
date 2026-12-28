@@ -88,6 +88,34 @@ USE
     the market median, how many sell a day (and the chance for 2h/8h/24h),
     and how your own auctions of it have done.
 
+  Flip tab - Auto Flip (new in 2.31)
+    Decides what to buy, how many, and what to resell it for. You press once
+    per purchase or post (button, mouse wheel, or a key: Options > Keybindings >
+    AddOns > TwizAH > Auto Flip). Materials take a second press to confirm.
+      1. Run a full scan, then click Start Auto Flip.
+      2. Keep pressing. It sells what you hold first, then buys. Each item is
+         looked up live just before it asks you.
+      3. Collect your mail, come back to the AH and press again to post.
+    What it buys depends on what you're worth (gold + flips you hold):
+      Any amount  - anything listed below what a vendor pays
+      Under 100g  - green armor up to level 20 with suffixes that sell, at half
+                    or less of the next price for that same suffix.
+                    Mail: Bear, Tiger. Leather: Monkey, Tiger, Healing, Magic.
+                    Cloth: Healing, Magic, Eagle, Shadow and Frozen Wrath.
+      From 100g   - also materials and consumables 15%+ under the price most
+                    units are listed at (needs learned sell speeds: 3 full
+                    scans, 15 minutes apart)
+      From 200g   - also blues up to level 29
+    Limits: 10% of your worth in one item (20% under 5g), 60% in flips at once,
+    half per run (Max box to change), 10% always kept back, a fifth of a day's
+    sales, 5 of the same gear.
+    Selling: 2h by default, matches the lowest real price, skips one or two
+    cheap units, and never posts under what you paid + 15% (gear 20%) or what
+    a vendor nets you. "Hold" = the market is under that right now.
+    "Vendor it" = worth more at a vendor.
+    Post All and auto-vendor leave your flips alone. /dw flip forget releases them.
+    /dw flip start | stop | next | spend 5g | hours 2 or 8 | minprofit 3s | goal 1000g
+
 WHAT'S NEW IN 2.4.9
   - Recipes in your bank are remembered: every time you open the bank,
     TwizAH notes the recipes stored there (per character) and never offers

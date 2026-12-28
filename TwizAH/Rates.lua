@@ -244,7 +244,8 @@ end
 
 function ns.Rates_RecordPost(it, r)
     local db = DB()
-    local name = C_Item.GetItemInfo(it.itemID)
+    -- 2.31.0: gear by its full name ("... of the Monkey"), the way AH mail names it
+    local name = (it.link and ns.LinkName and ns.LinkName(it.link)) or C_Item.GetItemInfo(it.itemID)
     if not name or not r then return end
     local list = db.pendingPosts[name]
     if not list then list = {}; db.pendingPosts[name] = list end
@@ -273,8 +274,10 @@ end
 -- kind = "sold" | "expired" | "cancelled". Each posted auction is resolved once (first result wins).
 function ns.RecordOutcome(name, kind)
     local db = DB()
+    local count = type(name) == "string" and tonumber(name:match("%((%d+)%)%s*$")) or nil
     name = CleanName(name)
     if not name then return end
+    if ns.FlipOutcome then pcall(ns.FlipOutcome, name, kind, count) end
     local list = db.pendingPosts[name]
     local post = list and table.remove(list, 1)
     if list and #list == 0 then db.pendingPosts[name] = nil end
@@ -296,6 +299,7 @@ function ns.RecordOutcome(name, kind)
     ns.outcomeChanged = true
 end
 
+ns.chatSold = {}     -- 2.31.0: sales seen in chat and not yet matched to your auctions list, so they count once
 local soldPat, expiredPat
 local ev = CreateFrame("Frame")
 ev:RegisterEvent("PLAYER_LOGIN")
@@ -310,7 +314,11 @@ ev:SetScript("OnEvent", function(_, event, msg)
     pcall(function()
         -- chat messages only mark the mail we'll see later as already counted
         local name = soldPat and msg:match(soldPat)
-        if name then ns.MarkChatOutcome(name, "sold"); return end
+        if name then
+            local n = CleanName(name)
+            ns.chatSold[n] = (ns.chatSold[n] or 0) + 1
+            ns.MarkChatOutcome(name, "sold"); return
+        end
         name = expiredPat and msg:match(expiredPat)
         if name then ns.MarkChatOutcome(name, "expired") end
     end)

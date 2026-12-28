@@ -116,8 +116,9 @@ local function ReadOwned()
                 ns.db.ownedSold = ns.db.ownedSold or {}
                 if a.auctionID and not ns.db.ownedSold[a.auctionID] then
                     ns.db.ownedSold[a.auctionID] = time()
-                    local name = C_Item.GetItemInfo(id)
-                    if name and ns.MarkChatOutcome then ns.MarkChatOutcome(name, "sold") end
+                    local name = ns.LinkName(info.itemLink) or C_Item.GetItemInfo(id)
+                    if name and (ns.chatSold[name] or 0) > 0 then ns.chatSold[name] = ns.chatSold[name] - 1   -- chat counted it already
+                    elseif name and ns.MarkChatOutcome then ns.MarkChatOutcome(name, "sold") end
                 end
             elseif info.bidder or not info.buyoutAmount then
                 a.status = "BIDS" -- can't cancel an auction with bids
@@ -189,8 +190,9 @@ function ns.CancelNextUndercut()
     ns.Print(("Cancelling %s x%d (was %s, cheapest other seller %s). It comes back by mail - repost it from My Bags."):format(
         a.link or "auction", a.qty, ns.Money(a.unit), ns.Money(a.otherLow)))
     -- a cancelled auction is resolved: don't count it as sold or expired later
-    local name = C_Item.GetItemInfo(a.itemID)
-    if name and ns.RecordOutcome then ns.RecordOutcome(name, "cancelled") end
+    -- (2.31.0: noted like a chat message, so its mail isn't counted as a second cancellation)
+    local name = ns.LinkName(a.link) or C_Item.GetItemInfo(a.itemID)
+    if name and ns.MarkChatOutcome then ns.MarkChatOutcome(name, "cancelled") end
 end
 
 ------------------------------------------------------------------------

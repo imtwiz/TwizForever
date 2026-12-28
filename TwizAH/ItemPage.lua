@@ -52,6 +52,8 @@ local function KeyFor(itemID, link)
     return ok and key or C_AuctionHouse.MakeItemKey(itemID)
 end
 
+ns.ItemKeyFor = KeyFor
+
 local function IsCommodity(itemID)
     local stack = (C_Item.GetItemMaxStackSizeByID and C_Item.GetItemMaxStackSizeByID(itemID)) or select(8, C_Item.GetItemInfo(itemID)) or 1
     return stack > 1

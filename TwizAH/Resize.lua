@@ -18,7 +18,7 @@ function NS.MakeResizable(frame, store, opts)
         if frame.SetMaxResize then frame:SetMaxResize(opts.maxW, opts.maxH) end
     end
     if store.sized and store.winW and store.winH then
-        frame:SetSize(store.winW, store.winH)
+        frame:SetSize(math.max(store.winW, opts.minW), math.max(store.winH, opts.minH))
     end
 
     local grip = CreateFrame("Button", nil, frame)

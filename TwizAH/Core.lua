@@ -7,6 +7,7 @@ BINDING_NAME_DEPOSITWISE_POSTBEST = "Post next best item"
 BINDING_NAME_DEPOSITWISE_POSTMARGINAL = "Post next marginal item (profitable only)"
 BINDING_NAME_DEPOSITWISE_POSTALL = "Post All: next item worth posting (best, then marginal)"
 BINDING_NAME_DEPOSITWISE_BUYRECIPES = "Buy All Recipes (next one)"
+BINDING_NAME_DEPOSITWISE_FLIP = "Auto Flip: next buy or post"
 BINDING_NAME_DEPOSITWISE_TOGGLE = "Toggle TwizAH window"
 BINDING_NAME_DEPOSITWISE_BUYPICKED = "Buy Supplies - only the crafts you picked (next step)"
 BINDING_NAME_DEPOSITWISE_CANCELUNDERCUT = "Cancel next undercut auction"
@@ -43,6 +44,10 @@ ns.DEFAULTS = {
     replaceAH        = true,           -- 2.13.0: TwizAH replaces the AH window (Default AH button switches back)
     freshMinutes     = 30,             -- auto-vendor only trusts AH prices this recent
     tooltip          = true,
+    flipMaxSpend     = 0,              -- 2.31.0: copper: the most one Auto Flip run spends (0 = half of what you're worth)
+    flipHours        = 1,              -- Auto Flip listing length: 1 = 2h, 2 = 8h
+    flipMinProfit    = 300,            -- copper: smallest Auto Flip profit worth a click (3s)
+    flipGoal         = 10000000,       -- copper: the goal shown on the Flip tab (1000g)
     wheelPost        = true,
     autoLearn        = true,           -- learn recipes in your bags by themselves (Learn button as backup)
     recipeBudget     = 100000,         -- copper: the most Buy All spends on recipes in total (10g)           -- while the AH is open and items wait, the mouse wheel posts them
@@ -108,6 +113,7 @@ function ns.RecordPost(it, r)
     s.postedValue = s.postedValue + (r.netIfSold or 0)
     s.vendorAvoided = s.vendorAvoided + (r.vendorTotal or 0)
     if ns.Rates_RecordPost then ns.Rates_RecordPost(it, r) end
+    if ns.FlipPosted then pcall(ns.FlipPosted, it, r) end
 end
 
 ------------------------------------------------------------------------
@@ -589,6 +595,7 @@ local HELP = {
     "/dw buypicked - Buy Supplies for only the crafts you picked on the Craft tab (click rows to pick; bindable)",
     "/dw recipes - cheapest recipes you are missing; /dw recipemax 10g sets the most Buy All spends (reset clears spent)",
     "/dw autolearn on|off - learn recipes in your bags by themselves (Learn button as backup)",
+    "/dw flip - Auto Flip: finds flips, checks them live, one press per buy or post; start, stop, spend 5g, hours 2|8, forget",
     "/dw postall - post everything worth posting, one item per press",
     "/dw wheel on|off - spin the mouse wheel at the AH to post everything (on by default)",
     "/dw postbest, /dw postmarginal - post the next item (bind keys in Options > Keybindings > AddOns)",
@@ -639,6 +646,8 @@ SlashCmdList.DEPOSITWISE = function(msg)
         ns.StartBagScan()
     elseif cmd == "buysupplies" or cmd == "buypicked" then   -- 2.9.0: both only ever buy for picked crafts
         ns.BuySupplies()
+    elseif cmd == "flip" then
+        ns.FlipCommand(rest)
     elseif cmd == "postall" then
         ns.PostAll()
     elseif cmd == "postmarginal" then
