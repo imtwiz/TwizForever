@@ -144,5 +144,28 @@ assert(not got["Bandit Vest of the Tiger"], "the only other one is a fishing buy
 local p = ns.FlipSellPrice({ gear = true, target = 1800, c = 800, n = 1 }, { { unit = 1500, qty = 1 }, { unit = 1700, qty = 1 } })
 assert(p == 1499, "posts 1c under the cheapest other: " .. p)
 assert(ns.FlipSellPrice({ gear = true, target = 1800, c = 800, n = 1 }, { { unit = 1400, qty = 1, own = true }, { unit = 1500, qty = 1 } }) == 1400, "doesn't undercut yourself")
+-- 2.36.0: Quick Post - posts at the price set when it was bought, no new check; and Auto Flip
+-- doesn't wait for the bag research
+for k in pairs(SIM.bags) do SIM.bags[k] = nil end
+ns.FlipDB().lots[tostring(LINEN)] = { id = LINEN, name = "Linen Cloth", q = 40, n = 40, c = 40 * 150, target = 260, vend = 13, exp = 0, t = time(), posts = {}, own = 0 }
+SIM.PutInBags(LINEN, 40)
+ns.FlipInvest(20 * G); SIM.money = 30 * G
+local looks = 0; local realQL = ns.QueueLookup
+ns.QueueLookup = function(...) looks = looks + 1; return realQL(...) end
+assert(ns.FlipQuickCount() == 1, "one thing to quick-post")
+local posted; local realPost = ns.Post
+ns.Post = function(it) posted = it end
+ns.FlipQuickPost()
+ns.Post = realPost; ns.QueueLookup = realQL
+assert(posted and posted.qty == 40 and posted.result.postUnit == 260 and posted.isCommodity, "posts all 40 at the agreed 2s 60c: " .. tostring(posted and posted.result.postUnit))
+assert(looks == 0, "no price check")
+-- the bag research no longer holds Auto Flip up
+ns.FlipDB().lots[tostring(LINEN)] = nil
+ns.FlipDB().lots[tostring(LINEN)] = { id = LINEN, name = "Linen Cloth", q = 40, n = 40, c = 40 * 150, target = 260, vend = 13, exp = 0, t = time(), posts = {}, own = 0 }
+ns.scanning = true
+ns.FlipScanned(); ns.StartFlip(); SIM.Advance(2)
+assert(ns.flipCur and ns.flipCur.kind == "SELL", "checks the sale while the bags are still being researched")
+ns.scanning = false
+ns.StopFlip()
 AuctionHouseFrame.__shown = false; SIM.Fire("AUCTION_HOUSE_CLOSED"); SIM.Advance(1)
 print("OK ahflipsteady")

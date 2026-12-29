@@ -864,7 +864,9 @@ local function Step()
         end
         return
     end
-    if OtherPurchase() or ns.scanning then return end
+    -- 2.36.0: no longer waits for the bag research to finish (30-60 s on opening the AH):
+    -- Auto Flip's own price checks go to the front of the line anyway
+    if OtherPurchase() then return end
     if ns.PostsInFlight and ns.PostsInFlight() > 0 then return end
     for key, lot in pairs(DB().lots) do
         if lot.q > 0 and not lot.vendor and (nextCheck[key] or 0) <= GetTime() then
@@ -918,6 +920,62 @@ local function Confirmed(c)     -- your gold dropped by the price
 end
 
 -- One press = at most one purchase or one post. Only ever called from your click, key or wheel.
+-- 2.36.0: Quick Post. Posts what you bought at the price set when you bought it (lot.target), without
+-- checking the Auction House again. One click = one post (the game wants a click per post).
+local function QuickLot()
+    local keys = {}
+    for key, lot in pairs(DB().lots) do
+        if lot.q > 0 and not lot.vendor and (lot.target or 0) > 0 then keys[#keys + 1] = key end
+    end
+    table.sort(keys)
+    for _, key in ipairs(keys) do
+        local lot = DB().lots[key]
+        local have, locs = FlipHave(lot)
+        if have > 0 and locs[1] and not (ns.KeepSupply and ns.KeepSupply(lot.id)) then return key, lot, math.min(have, lot.q), locs end
+    end
+end
+function ns.FlipQuickCount()
+    local n = 0
+    for _, lot in pairs(DB().lots) do
+        if lot.q > 0 and not lot.vendor and (lot.target or 0) > 0 and FlipHave(lot) > 0 then n = n + 1 end
+    end
+    return n
+end
+
+function ns.FlipQuickPost()
+    if not ns.ahOpen then return end
+    if GetTime() - lastPress < 0.35 then return end
+    lastPress = GetTime()
+    if OtherPurchase() then return Nag("Finish or cancel the other purchase first.") end
+    if ns.PostsInFlight and ns.PostsInFlight() > 0 then return Nag("Still posting the last one - click again in a moment.") end
+    if C_AuctionHouse.IsThrottledMessageSystemReady and not C_AuctionHouse.IsThrottledMessageSystemReady() then
+        return Nag("The Auction House is still busy - try again in a moment.")
+    end
+    local key, lot, qty, locs = QuickLot()
+    if not key then return Nag("Nothing you bought with Auto Flip is in your bags to post (check your mail).") end
+    local price = lot.target
+    local n = lot.gear and 1 or qty
+    local d = ns.S.flipHours or 1
+    local dep
+    local function Deposit(k)
+        local ok, v
+        if lot.gear then ok, v = pcall(C_AuctionHouse.CalculateItemDeposit, locs[1], d, 1)
+        else ok, v = pcall(C_AuctionHouse.CalculateCommodityDeposit, lot.id, d, k) end
+        dep = ok and v or ns.S.fallbackDeposit
+        return DepositFits(dep)
+    end
+    local fits = Deposit(n)
+    while not fits and not lot.gear and n > 1 do n = math.floor(n / 2); fits = Deposit(n) end
+    if not fits then return Nag("The deposit for " .. (lot.name or "that") .. " is more than Auto Flip may still use.") end
+    if cur and cur.key == key then SetCur(nil) end          -- it was checking this one: no need now
+    nextCheck[key] = GetTime() + 5
+    ns.Print(("Quick Post: %dx %s at %s each (the price set when you bought it)."):format(n, lot.link or lot.name or "?", ns.Money(price)))
+    ns.Post({ itemID = lot.id, link = lot.link, qty = n, locs = locs, isCommodity = not lot.gear, vendor = lot.vend or 0, flipKey = key,
+        result = { postUnit = price, duration = d, deposit = dep, vendorTotal = (lot.vend or 0) * n,
+            netIfSold = math.floor(price * n * (1 - ns.S.ahCut)) } })
+    Refresh()
+end
+
 function ns.FlipNext()
     if not ns.flipRun then return ns.StartFlip() end
     if GetTime() - lastPress < 0.35 then return end
@@ -1101,6 +1159,13 @@ table.insert(ns.UI_RegisterLater, function(UI)
                       GameTooltip:AddDoubleLine(Label(cur.d), cur.price and ns.Money(cur.price) or "", 1, 1, 1, 1, 1, 1)
                       if cur.d.why then GameTooltip:AddLine(cur.d.why, 1, 0.82, 0, true) end
                   end
+              end },
+            { text = "Quick Post", width = 96, onClick = function() ns.FlipQuickPost() end,
+              label = function() local n = ns.FlipQuickCount(); return n > 0 and ("Quick Post (" .. n .. ")") or "Quick Post" end,
+              enabled = function() return ns.ahOpen and ns.FlipQuickCount() > 0 or false end,
+              tooltip = function()
+                  GameTooltip:SetText("Quick Post")
+                  GameTooltip:AddLine("Posts what you bought at the price set when you bought it - no new price check. One click per post. Works with or without Auto Flip running.", 1, 1, 1, true)
               end },
             { text = "Stop", width = 56, onClick = function() ns.StopFlip() end, enabled = function() return ns.flipRun ~= nil end },
             { text = "Full Scan", width = 84, onClick = function() ns.StartFullScan() end,
